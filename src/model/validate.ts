@@ -201,8 +201,20 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
       }
     }
   }
+  // SWRLAPI's Drools engine cannot order dates: the built-in throws and the run stops
+  // (verified with SWRLAPI 2.0.11, see docs/VERIFICATION.md).
+  for (const b of builtins) {
+    if (!ORDERING.has(b.predicate)) continue;
+    const dated = b.args.some((x) => (x.kind === 'lit' && DATES.has(x.datatype)) || (x.kind === 'var' && DATES.has(types.get(x.name) ?? '')));
+    if (dated) {
+      out.push(msg('W09', 'warning', `swrlb:${b.predicate} compares dates.`, 'The SWRLAPI Drools engine only compares numbers and text, so running this rule stops with an error. Compare a number instead, for example days late.', 'silent-literal-type-failure', b.id));
+    }
+  }
   return out;
 }
+
+const ORDERING: ReadonlySet<string> = new Set(['lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual']);
+const DATES: ReadonlySet<string> = new Set(['xsd:date', 'xsd:dateTime']);
 
 function checkUnused(rule: Rule): Message[] {
   const count = new Map<string, number>();

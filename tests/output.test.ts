@@ -54,6 +54,13 @@ describe('Java code', () => {
     expect(code).toContain('public class LibraryRules {');
   });
 
+  it('SWRLAPI form warns that infer() still runs a disabled rule', () => {
+    const code = swrlapiJava([{ ...adult, enabled: false }, fine], SAMPLE_VOCABULARY, opts);
+    expect(code).toContain('"A member aged 18 or more is an adult.", false);');
+    expect(code).toContain('// Disabled: SWRLAPI ignores the flag. infer() still runs this rule and the saved');
+    expect(code.match(/Disabled:/g)).toHaveLength(1);
+  });
+
   it('OWL API form builds every atom and the label annotation', () => {
     const code = owlapiJava([adult], SAMPLE_VOCABULARY, opts);
     expect(code).toContain('static final String NS = "http://example.org/library#";');

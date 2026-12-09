@@ -99,6 +99,19 @@ describe('validation', () => {
     expect(codes(r)).toContain('W02');
   });
 
+  it('W09: ordering comparison on dates (SWRLAPI Drools rejects it)', () => {
+    const date: Arg = { kind: 'lit', value: '2026-11-15', datatype: 'xsd:date' };
+    const byVar = rule([at('class', 'Loan', v('l')), at('data', 'dueDate', v('l'), v('d')), at('builtin', 'lessThan', v('d'), date)], [at('class', 'OverdueLoan', v('l'))]);
+    expect(codes(byVar)).toContain('W09');
+    const twoVars = rule(
+      [at('data', 'dueDate', v('l'), v('d')), at('data', 'returnDate', v('l'), v('r')), at('builtin', 'greaterThan', v('r'), v('d'))],
+      [at('class', 'OverdueLoan', v('l'))],
+    );
+    expect(codes(twoVars)).toContain('W09');
+    const numbers = rule([at('data', 'daysLate', v('l'), v('d')), at('builtin', 'greaterThan', v('d'), int('0'))], [at('class', 'OverdueLoan', v('l'))]);
+    expect(codes(numbers)).not.toContain('W09');
+  });
+
   it('W03: literal type differs from the property range', () => {
     const r = rule([at('data', 'hasAge', v('m'), { kind: 'lit', value: '18', datatype: 'xsd:string' })], [at('class', 'Adult', v('m'))]);
     expect(codes(r)).toContain('W03');

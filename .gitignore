@@ -5,3 +5,6 @@ fixtures-local/
 .DS_Store
 test-results/
 playwright-report/
+tools/verify/generated/
+tools/verify/target/
+tools/verify/owlapi5/target/

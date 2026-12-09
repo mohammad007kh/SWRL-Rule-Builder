@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "verify": "tsx tools/verify/export.ts && sh tools/verify/run.sh"
   },
   "dependencies": {
     "preact": "^11.3.0"
@@ -21,6 +22,7 @@
     "@preact/preset-vite": "^2.10.6",
     "happy-dom": "^21.0.4",
     "jsdom": "^29.1.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"

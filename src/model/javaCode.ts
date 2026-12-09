@@ -31,6 +31,11 @@ export function swrlapiJava(rules: readonly Rule[], vocab: Vocabulary, opts: Jav
   const calls = rules.flatMap((r) => {
     const text = javaString(ruleText(r));
     const lines = [`// ${r.name}${r.comment ? `: ${r.comment}` : ''}`];
+    if (!r.enabled) {
+      // Verified with SWRLAPI 2.0.11 (docs/VERIFICATION.md): infer() runs disabled SWRL rules
+      // and the axiom it writes says isRuleEnabled true.
+      lines.push('// Disabled: SWRLAPI ignores the flag. infer() still runs this rule and the saved', '// file marks it enabled. Leave this call out if the rule must not fire.');
+    }
     if (r.comment || !r.enabled) {
       lines.push(
         `ruleEngine.createSWRLRule(${javaString(r.name)},`,
