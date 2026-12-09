@@ -41,7 +41,7 @@ export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProp
         >
           Delete
         </button>
-        <span class="muted small">Order does not change what the rules infer.</span>
+        <span class="muted small">List order is only for display: it does not change what the rules infer. Note: Protégé (SWRLAPI) also runs rules switched off.</span>
       </div>
       <div class="table-wrap">
         <table>

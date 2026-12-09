@@ -169,7 +169,7 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
       if (bound.has(arg.name)) return;
       const later = boundBy.get(arg.name);
       if (later !== undefined && later > idx) {
-        out.push(msg('W07', 'warning', `swrlb:${b.predicate} uses ?${arg.name} before it is computed.`, `Move swrlb:${builtins[later].predicate} above swrlb:${b.predicate}.`, 'result-first-convention', b.id));
+        out.push(msg('W07', 'warning', `swrlb:${b.predicate} uses ?${arg.name} before swrlb:${builtins[later].predicate} computes it.`, `Move swrlb:${builtins[later].predicate} above swrlb:${b.predicate}. SWRLAPI (Protégé) runs built-ins from top to bottom, after all other atoms. In pure SWRL the order would not matter.`, 'result-first-convention', b.id));
       } else {
         out.push(msg('E09', 'error', `swrlb:${b.predicate}: ?${arg.name} never gets a value.`, `Bind ?${arg.name} with an atom in IF, for example a data property atom. Only the first value of an arithmetic built-in is computed.`, 'result-first-convention', b.id));
       }

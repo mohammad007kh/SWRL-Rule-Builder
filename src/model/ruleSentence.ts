@@ -1,10 +1,11 @@
-// Rule -> a plain English sentence, to read what the rule says.
+// Rule -> numbered plain English lines, to read what the rule says.
+// The numbers match the cards and the diagram. They are labels, not steps.
 
-import { builtinExpression } from './ruleGraph';
+import { atomNumber, builtinExpression, isCalculation } from './ruleGraph';
 import { argText } from './swrlText';
 import type { Arg, Atom, Rule } from './types';
 
-/** hasAge -> "age", dueDate -> "due date", recommendedFor -> "recommended for". */
+/** hasAge -> "has age", dueDate -> "due date", recommendedFor -> "recommended for". */
 export function words(name: string): string {
   return name
     .replace(/^.*[:#]/, '')
@@ -27,10 +28,8 @@ export function atomSentence(atom: Atom): string {
   switch (atom.kind) {
     case 'class':
       return `${term(x)} is ${article(atom.predicate)} ${atom.predicate}`;
-    case 'object': {
-      const w = words(atom.predicate);
-      return `${term(x)} ${w} ${term(y)}`;
-    }
+    case 'object':
+      return `${term(x)} ${words(atom.predicate)} ${term(y)}`;
     case 'data': {
       const w = words(atom.predicate);
       return w.startsWith('has ') || w.startsWith('is ') ? `${term(x)} ${w} ${term(y)}` : `${term(x)} has ${w} ${term(y)}`;
@@ -40,10 +39,18 @@ export function atomSentence(atom: Atom): string {
     case 'different':
       return `${term(x)} is different from ${term(y)}`;
     case 'builtin':
-      return builtinExpression(atom);
+      return isCalculation(atom) ? `calculate ${builtinExpression(atom)}` : `test: ${builtinExpression(atom)}`;
   }
 }
 
-export function ruleSentence(rule: Rule): { readonly ifPart: string[]; readonly thenPart: string[] } {
-  return { ifPart: rule.body.map(atomSentence), thenPart: rule.head.map(atomSentence) };
+export interface SentenceLine {
+  readonly num: string;
+  readonly text: string;
+  readonly atomId: string;
+}
+
+export function ruleSentence(rule: Rule): { readonly ifPart: SentenceLine[]; readonly thenPart: SentenceLine[] } {
+  const lines = (atoms: readonly Atom[], zone: 'body' | 'head'): SentenceLine[] =>
+    atoms.map((a, i) => ({ num: atomNumber(zone, i), text: atomSentence(a), atomId: a.id }));
+  return { ifPart: lines(rule.body, 'body'), thenPart: lines(rule.head, 'head') };
 }

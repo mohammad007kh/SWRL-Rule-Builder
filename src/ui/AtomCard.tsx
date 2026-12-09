@@ -3,6 +3,7 @@ import { argText, predicateText } from '../model/swrlText';
 import type { Arg, Atom, Vocabulary, Zone } from '../model/types';
 import type { Message } from '../model/validate';
 import { endDrag, startDrag, varHue } from './drag';
+import { atomNumber } from '../model/ruleGraph';
 import { leaveThen } from './motion';
 import { SlotPicker } from './SlotPicker';
 
@@ -87,6 +88,7 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
       onKeyDown={onKey}
     >
       <div class="card-main">
+        <span class={`num ${zone}`} title="Card number. It matches the diagram and the sentence. It is a label, not a step.">{atomNumber(zone, position)}</span>
         <span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>
         <span class="pred" title={def ? `${def.help} Example: ${def.example}` : KIND_LABEL[atom.kind]}>{pred}</span>
         <span class="paren">(</span>
@@ -132,8 +134,8 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
         )}
       </div>
       <div class="card-tools">
-        <button type="button" class="mini" disabled={position === 0} title="Move up (Alt+↑)" aria-label="Move up" onClick={() => actions.onShift(atom.id, -1)}>↑</button>
-        <button type="button" class="mini" disabled={position === total - 1} title="Move down (Alt+↓)" aria-label="Move down" onClick={() => actions.onShift(atom.id, 1)}>↓</button>
+        <button type="button" class="mini" disabled={position === 0} title="Move up (Alt+↑). This only changes how the rule is written, not what it means." aria-label="Move up" onClick={() => actions.onShift(atom.id, -1)}>↑</button>
+        <button type="button" class="mini" disabled={position === total - 1} title="Move down (Alt+↓). This only changes how the rule is written, not what it means." aria-label="Move down" onClick={() => actions.onShift(atom.id, 1)}>↓</button>
         <button type="button" class="mini" title={`Move to ${other}`} aria-label={`Move to ${other}`} onClick={() => actions.onSwapZone(atom.id)}>⇄ {other}</button>
         <button type="button" class="mini" title="Duplicate" aria-label="Duplicate" onClick={() => actions.onDuplicate(atom.id)}>⧉</button>
         <button type="button" class="mini danger" title="Delete (Delete key)" aria-label="Delete" onClick={(e) => leaveThen((e.currentTarget as Element).closest('li.card'), () => actions.onDelete(atom.id))}>✕</button>

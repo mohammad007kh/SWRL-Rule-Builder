@@ -36,6 +36,7 @@ export function Help({ onClose, onReset }: HelpProps) {
         </table>
         <ul>
           <li>Atoms are joined with <code>^</code> (and). The arrow <code>-&gt;</code> separates IF and THEN.</li>
+          <li><b>Order:</b> all IF conditions must be true together; the order of atoms and of rules does not change the result. The card numbers are only labels. One exception in Protégé (SWRLAPI): a built-in that computes a value must come before a built-in that uses that value.</li>
           <li>SWRL has no <b>not</b>. A rule can only add facts, never remove them.</li>
           <li><b>Safe rules:</b> every variable in THEN must also be in IF. SWRL cannot create new individuals.</li>
           <li><b>Result first:</b> in arithmetic built-ins the first value is the result. <code>swrlb:multiply(?f, ?d, ?r)</code> means ?f = ?d × ?r.</li>

@@ -87,13 +87,13 @@ export const BUILTINS: readonly BuiltinDef[] = [
   str('stringLength', ['result', 's'], true, 'result = number of characters in s.', 'swrlb:stringLength(?n, ?title)'),
   str('upperCase', ['result', 's'], true, 'result = s in capital letters.', 'swrlb:upperCase(?u, ?name)'),
   str('lowerCase', ['result', 's'], true, 'result = s in small letters.', 'swrlb:lowerCase(?l, ?name)'),
-  str('substring', ['result', 's', 'start', 'length'], true, 'result = part of s. The length is optional.', 'swrlb:substring(?code, ?id, 0, 3)'),
+  { ...str('substring', ['result', 's', 'start', 'length'], true, 'result = part of s from position start (the first character is 1). The length is optional.', 'swrlb:substring(?code, ?id, 1, 3)'), minArgs: 3 },
   str('stringEqualIgnoreCase', ['s1', 's2'], false, 'True when s1 and s2 are equal, ignoring capital letters.', 'swrlb:stringEqualIgnoreCase(?a, ?b)'),
   str('contains', ['s', 'part'], false, 'True when s contains part.', 'swrlb:contains(?title, "History")'),
   str('containsIgnoreCase', ['s', 'part'], false, 'Like contains, ignoring capital letters.', 'swrlb:containsIgnoreCase(?title, "history")'),
   str('startsWith', ['s', 'prefix'], false, 'True when s starts with prefix.', 'swrlb:startsWith(?id, "B")'),
   str('endsWith', ['s', 'suffix'], false, 'True when s ends with suffix.', 'swrlb:endsWith(?email, ".edu")'),
-  str('matches', ['s', 'regex'], false, 'True when s matches the regular expression.', 'swrlb:matches(?id, "^B[0-9]+$")'),
+  { ...str('matches', ['s', 'regex', 'flags'], false, 'True when s matches the regular expression. Flags (for example "i") are optional.', 'swrlb:matches(?id, "^B[0-9]+$")'), minArgs: 2 },
 
   {
     name: 'subtractDates',

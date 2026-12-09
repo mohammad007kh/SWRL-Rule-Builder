@@ -109,7 +109,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
               highlighted={hoverAtom === atom.id}
               actions={actions}
             />,
-            i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">^</li> : null,
+            i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">AND</li> : null,
           ])}
           {dropAt?.zone === zone && dropAt.index === list.length && <li class="drop-mark" aria-hidden="true" />}
           {list.length === 0 && <li class="empty-zone">Drop atoms here{active ? ', or click items in the palette' : ''}.</li>}
@@ -140,7 +140,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
         </label>
       </div>
       <div class="zones" ref={zonesRef}>
-        {zoneView('body', 'IF (body)', 'conditions, all must be true')}
+        {zoneView('body', 'IF (body)', 'all must be true · their order does not matter')}
         <div class="arrow" aria-hidden="true">→</div>
         {zoneView('head', 'THEN (head)', 'what the rule adds')}
       </div>

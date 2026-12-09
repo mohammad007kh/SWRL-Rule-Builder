@@ -39,8 +39,8 @@ test('build a rule by dragging, then copy valid SWRL and Java', async ({ page })
   await pickValue(page, cmp.locator('.slot').nth(1), '400', 'xsd:int');
 
   await expect(page.locator('.status')).toHaveText('✓ Rule is valid');
-  await expect(page.locator('.sentence')).toContainText('?b has pages ?p');
-  await expect(page.locator('.gnode.builtin')).toContainText('?p > 400');
+  await expect(page.locator('.dpart.if .slines')).toContainText('?b has pages ?p');
+  await expect(page.locator('.dpart.if .graph')).toContainText('?p > 400');
   await page.getByRole('tab', { name: 'Protégé' }).click();
   await expect(page.locator('.code-block').first()).toHaveText(
     'Book(?b) ^ hasPages(?b, ?p) ^ swrlb:greaterThan(?p, "400"^^xsd:int) -> LongBook(?b)',
@@ -121,11 +121,13 @@ test('side panels collapse and open again, and stay that way after reload', asyn
   await expect(page.getByRole('tab', { name: 'Diagram' })).toBeVisible();
 });
 
-test('diagram shows the rule as a picture and as words, linked to the cards', async ({ page }) => {
+test('diagram shows IF and THEN as separate numbered pictures, linked to the cards', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.sentence')).toContainText('?m is a Member');
-  await expect(page.locator('.sentence')).toContainText('?m is an Adult');
-  await expect(page.locator('.gnode.builtin')).toContainText('?a ≥ 18');
+  await expect(page.locator('.dpart.if .slines')).toContainText('1?m is a Member');
+  await expect(page.locator('.dpart.if .slines')).toContainText('3test: ?a ≥ 18');
+  await expect(page.locator('.dpart.then .slines')).toContainText('T1add: ?m is an Adult');
+  await expect(page.locator('.dpart.if .graph')).not.toContainText('Adult');
+  await expect(page.locator('.zone.body .card').first().locator('.num')).toHaveText('1');
   await page.locator('.zone.body .card').first().hover();
-  await expect(page.locator('.spart.hl')).toHaveText('?m is a Member');
+  await expect(page.locator('.sline.hl')).toContainText('?m is a Member');
 });
