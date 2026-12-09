@@ -85,12 +85,14 @@ test('load an .owl file and use its names', async ({ page }) => {
   <ClassAssertion><Class IRI="#Lion"/><NamedIndividual IRI="#Leo"/></ClassAssertion>
 </Ontology>`;
   await page.locator('#owl-file').setInputFiles({ name: 'zoo.owl', mimeType: 'application/xml', buffer: Buffer.from(owl) });
-  await expect(page.locator('.notice')).toContainText('Loaded zoo.owl (OWL/XML): 1 classes');
+  await expect(page.locator('.notice')).toContainText('Loaded zoo.owl (OWL/XML): 1 class,');
   await expect(page.locator('.pitem', { hasText: 'Lion' })).toBeVisible();
-  // The sample rules now use names that are not in this ontology.
-  await expect(page.locator('.badge.error').first()).toBeVisible();
+  // The file has no rules: the sample rules (which use other names) are replaced by one empty rule.
+  await expect(page.locator('.notice')).toContainText('one empty rule');
+  await expect(page.locator('.rulelist tbody tr')).toHaveCount(1);
   await page.getByRole('button', { name: 'Use sample' }).click();
   await expect(page.locator('.pitem', { hasText: 'Member' }).first()).toBeVisible();
+  await expect(page.locator('.rulelist tbody tr').first()).toContainText('R1_AdultMember');
 });
 
 test('a Turtle file gives a clear message', async ({ page }) => {
@@ -138,4 +140,71 @@ test('moving a built-in to the top explains that the order is fine', async ({ pa
   await expect(page.locator('.zone.body .card').first()).toContainText('swrlb:multiply');
   await expect(page.locator('.zone.body .card').first()).toContainText('Order is fine');
   await expect(page.locator('.status')).toHaveText('✓ Rule is valid');
+});
+
+test('the word lines and the legend can be closed, and the choice is remembered', async ({ page }) => {
+  const words = page.locator('.dpart.if details.dsection');
+  const legend = page.locator('details.legend-box');
+  await expect(words).toHaveJSProperty('open', true);
+  await expect(legend).toHaveJSProperty('open', true);
+  await words.locator('> summary').click();
+  await legend.locator('> summary').click();
+  await expect(words).toHaveJSProperty('open', false);
+  await expect(legend).toHaveJSProperty('open', false);
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('swrl-rule-builder:ui') ?? '{}')))
+    .toMatchObject({ 'words-if': false, legend: false });
+  await page.reload();
+  await expect(page.locator('.dpart.if details.dsection')).toHaveJSProperty('open', false);
+  await expect(page.locator('details.legend-box')).toHaveJSProperty('open', false);
+});
+
+test('shows that rules are saved in this browser', async ({ page }) => {
+  await expect(page.locator('.save-state')).toHaveText('✓ Saved in this browser');
+});
+
+const ONE_RULE_OWX = `<?xml version="1.0"?>
+<Ontology xmlns="http://www.w3.org/2002/07/owl#" xml:base="http://ex.org/zoo" ontologyIRI="http://ex.org/zoo">
+  <Prefix name="rdfs" IRI="http://www.w3.org/2000/01/rdf-schema#"/>
+  <Prefix name="xsd" IRI="http://www.w3.org/2001/XMLSchema#"/>
+  <Declaration><Class IRI="#Animal"/></Declaration>
+  <Declaration><Class IRI="#Heavy"/></Declaration>
+  <Declaration><DataProperty IRI="#weight"/></Declaration>
+  <DataPropertyRange><DataProperty IRI="#weight"/><Datatype abbreviatedIRI="xsd:double"/></DataPropertyRange>
+  <DLSafeRule>
+    <Annotation><AnnotationProperty abbreviatedIRI="rdfs:label"/><Literal>Z1_Heavy</Literal></Annotation>
+    <Body>
+      <ClassAtom><Class IRI="#Animal"/><Variable IRI="#a"/></ClassAtom>
+      <DataPropertyAtom><DataProperty IRI="#weight"/><Variable IRI="#a"/><Variable IRI="#w"/></DataPropertyAtom>
+      <BuiltInAtom IRI="http://www.w3.org/2003/11/swrlb#greaterThan">
+        <Variable IRI="#w"/><Literal datatypeIRI="http://www.w3.org/2001/XMLSchema#double">150.0</Literal>
+      </BuiltInAtom>
+    </Body>
+    <Head><ClassAtom><Class IRI="#Heavy"/><Variable IRI="#a"/></ClassAtom></Head>
+  </DLSafeRule>
+</Ontology>`;
+
+test('loading an OWL/XML file imports its SWRL rule', async ({ page }) => {
+  await page.locator('#owl-file').setInputFiles({ name: 'zoo.owx', mimeType: 'application/owl+xml', buffer: Buffer.from(ONE_RULE_OWX) });
+  await expect(page.locator('.notice')).toContainText('1 SWRL rule (now in the rule list');
+  await expect(page.locator('.notice')).toContainText('does not write rules back');
+  const rows = page.locator('.rulelist tbody tr');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Z1_Heavy');
+  await expect(rows.first()).toContainText('Animal(?a) ^ weight(?a, ?w) ^ swrlb:greaterThan(?w, "150.0"^^xsd:double) -> Heavy(?a)');
+  await expect(page.locator('.status')).toHaveText('✓ Rule is valid');
+
+  // Replacing rules the student has (here: imported ones) asks first. "No" keeps them.
+  page.once('dialog', (d) => d.dismiss());
+  await page.getByRole('button', { name: 'Use sample' }).click();
+  await expect(rows.first()).toContainText('Z1_Heavy');
+
+  let question = '';
+  page.once('dialog', (d) => {
+    question = d.message();
+    void d.accept();
+  });
+  await page.getByRole('button', { name: 'Use sample' }).click();
+  await expect(rows.first()).toContainText('R1_AdultMember');
+  expect(question).toContain('This replaces your 1 rule(s)');
 });

@@ -48,7 +48,7 @@ export function Help({ onClose, onReset }: HelpProps) {
         <p>
           Click <b>Load .owl file</b> to use the classes and properties of your own ontology. Protégé files in RDF/XML or OWL/XML work.
           For Turtle files, save them again in Protégé as RDF/XML. The file is read only in your browser; it is never uploaded.
-          Rules already in your file are not shown here; they stay in your file.
+          SWRL rules already in your file appear in the rule list, ready to edit. This tool never changes your file: copy your rules from the <b>Protégé</b> tab into SWRLTab.
         </p>
         <p>
           No ontology yet? Click <b>Download sample .owl</b>, open it in Protégé, and paste the rules from this tool into SWRLTab.

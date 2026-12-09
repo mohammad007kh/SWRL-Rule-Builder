@@ -383,7 +383,7 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 .sline.hl { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .dpart.then .sline { color: var(--g-head); font-weight: 600; }
 .graph-wrap { overflow: auto; border-radius: var(--radius); background: var(--bg); }
-.graph { display: block; margin: 0 auto; max-width: none; font-family: var(--mono); font-variant-ligatures: none; }
+.graph { display: block; margin: 0 auto; max-width: 100%; height: auto; font-family: var(--mono); font-variant-ligatures: none; }
 .graph text { font-size: 12px; fill: var(--text); pointer-events: none; }
 .gnode { transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .gnode .pop { animation: popIn 300ms cubic-bezier(0.2, 0.8, 0.2, 1); transform-box: fill-box; transform-origin: center; }
@@ -435,3 +435,17 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }
+
+/* ---------------------------------------------------------- save status */
+.save-state { margin-left: auto; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+.save-state.saved { color: var(--ok); }
+.save-state.failed { color: var(--err); background: var(--err-bg); padding: 0.1rem 0.5rem; border-radius: 999px; font-weight: 700; }
+
+/* ---------------------------------------------------------- collapsible diagram sections */
+.dsection > summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 0.35rem; user-select: none; }
+.dsection > summary::-webkit-details-marker { display: none; }
+.dsection > summary::before { content: '▸'; display: inline-block; transition: transform 180ms ease; }
+.dsection[open] > summary::before { transform: rotate(90deg); }
+.dsection > summary:hover { color: var(--text); }
+.dsection[open] > :not(summary) { animation: fadeIn 200ms ease; margin-top: 0.35rem; }
+.legend-box { border-top: 1px solid var(--line); padding-top: 0.4rem; }

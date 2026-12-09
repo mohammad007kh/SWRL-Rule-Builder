@@ -33,6 +33,12 @@ If that is not Java 8, set `JAVA8` to a Java 8 `java` program first.
      the facts we worked out by hand. Numbers are compared by value, so 4 and 4.0 match.
 4. The generated OWL API code is also compiled against OWL API 5.1.9, the version used
    in the course Java project.
+5. **Rule files for the import test**: the library ontology is saved with all test rules,
+   by the OWL API, in RDF/XML and OWL/XML (`rules-swrlapi-*.owl`: rules parsed by SWRLAPI,
+   as Protégé SWRLTab stores them; `rules-owlapi-*.owl`: rules built by the generated OWL
+   API code). `tests/ruleImport.test.ts` loads these files with the app's reader and checks
+   that every rule comes back with the same SWRL text, comment and enabled flag. The test
+   is skipped when the files are missing.
 
 The checker prints a table and stops with an error if any rule fails.
 
@@ -65,6 +71,10 @@ These are limits of SWRLAPI 2.0.11, not mistakes in the builder. The checker mar
 
 - sameAs in THEN makes the engine copy facts between the two individuals. That is correct
   OWL behaviour, so the checker allows those extra facts.
+- The OWL API RDF/XML writer (also used by Protégé) may change the order of the atoms in
+  IF or THEN (2 of the 20 test rules), because it keeps them in a set. The meaning is the
+  same; the import test compares the atoms for RDF/XML and the exact text for OWL/XML,
+  where the order is kept.
 - differentFrom in IF only matches individuals that are stated to be different. The sample
   states none (OWL does not assume different names mean different things), so that rule
   correctly infers nothing.

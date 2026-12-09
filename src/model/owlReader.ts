@@ -1,19 +1,26 @@
 // Reads the names (classes, properties, individuals) from an .owl file in the browser.
 // Supports the two XML formats Protégé saves: RDF/XML and OWL/XML.
-// Only the names and simple facts are read; this is not a reasoner.
+// Reads the names and simple facts, and the SWRL rules (see ruleImport.ts); this is not a reasoner.
 
-import type { DataProp, Individual, ObjectProp, OntClass, Vocabulary } from './types';
+import { type ParsedRules, owlXmlRules, rdfXmlRules, toRules } from './ruleImport';
+import type { DataProp, Individual, ObjectProp, OntClass, Rule, Vocabulary } from './types';
 import { XSD } from './types';
+import { OWL, RDF, RDFS, SWRL, baseOf, elementIri, rdfAttr, resolveIri } from './xmlUtil';
 
-const RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
-const RDFS = 'http://www.w3.org/2000/01/rdf-schema#';
-const OWL = 'http://www.w3.org/2002/07/owl#';
-const SWRL = 'http://www.w3.org/2003/11/swrl#';
-const XML_NS = 'http://www.w3.org/XML/1998/namespace';
+export { resolveIri } from './xmlUtil';
 
 export type ReadResult =
-  | { readonly ok: true; readonly vocab: Vocabulary }
+  | {
+      readonly ok: true;
+      readonly vocab: Vocabulary;
+      /** The SWRL rules of the file, ready to edit. */
+      readonly rules: readonly Rule[];
+      /** Rules in the file that use something this tool cannot show (class expressions, ...). */
+      readonly skippedRules: number;
+    }
   | { readonly ok: false; readonly error: string };
+
+type Loaded = Omit<Extract<ReadResult, { ok: true }>, 'ok'>;
 
 /** Replace internal DTD entities (&xsd; etc.), which Protégé writes in RDF/XML. */
 export function expandEntities(text: string): string {
@@ -23,19 +30,6 @@ export function expandEntities(text: string): string {
   const noDoctype = text.replace(/<!DOCTYPE[^[>]*(\[[\s\S]*?\])?\s*>/, '');
   if (entities.size === 0) return noDoctype;
   return noDoctype.replace(/&([\w.-]+);/g, (all, name: string) => entities.get(name) ?? all);
-}
-
-/** Resolve a possibly relative IRI against a base. Enough for "#Name" and "Name" forms. */
-export function resolveIri(ref: string, base: string): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return ref;
-  const cleanBase = base.replace(/#.*$/, '');
-  if (ref.startsWith('#')) return cleanBase + ref;
-  if (ref === '') return cleanBase;
-  try {
-    return new URL(ref, cleanBase).toString();
-  } catch {
-    return cleanBase + ref;
-  }
 }
 
 /** Default namespace for short names: the ontology IRI followed by # (unless it ends with / or #). */
@@ -56,7 +50,6 @@ interface Node {
 /** Collects facts per IRI, then turns them into a Vocabulary. */
 class Collector {
   readonly nodes = new Map<string, Node>();
-  rules = 0;
 
   node(iri: string): Node {
     let n = this.nodes.get(iri);
@@ -104,7 +97,8 @@ function build(
   ontologyIri: string,
   prefixes: Record<string, string>,
   extra: Pick<Vocabulary, 'fileName' | 'format'>,
-): Vocabulary {
+  parsed: ParsedRules,
+): Loaded {
   const candidates = [namespaceOf(ontologyIri), prefixes[''], ...Object.values(prefixes)].filter(
     (x): x is string => !!x && /[#/]$/.test(x) && !x.startsWith('http://www.w3.org/'),
   );
@@ -139,7 +133,7 @@ function build(
     }
   }
   const title = ontologyIri.replace(/[#/]$/, '').split(/[/#]/).pop() || 'Ontology';
-  return {
+  const vocab: Vocabulary = {
     title,
     ontologyIri,
     namespace: ns,
@@ -149,28 +143,14 @@ function build(
     dataProps: dataProps.sort(byName),
     individuals: individuals.sort(byName),
     source: 'file',
-    rulesInFile: c.rules,
+    rulesInFile: parsed.found,
     ...extra,
   };
+  const rules = toRules(parsed.rules, name);
+  return { vocab, rules, skippedRules: parsed.found - parsed.rules.length };
 }
 
 // ------------------------------------------------------------------ RDF/XML
-
-function rdfAttr(el: Element, local: string): string | null {
-  return el.getAttributeNS(RDF, local) ?? (el.getAttribute(`rdf:${local}`) || null);
-}
-
-function baseOf(el: Element, fallback: string): string {
-  for (let e: Element | null = el; e; e = e.parentElement) {
-    const b = e.getAttributeNS(XML_NS, 'base') ?? e.getAttribute('xml:base');
-    if (b) return b;
-  }
-  return fallback;
-}
-
-function elementIri(el: Element): string {
-  return (el.namespaceURI ?? '') + el.localName;
-}
 
 function readRdfNode(el: Element, c: Collector, docBase: string): string | undefined {
   const base = baseOf(el, docBase);
@@ -178,7 +158,6 @@ function readRdfNode(el: Element, c: Collector, docBase: string): string | undef
   const id = rdfAttr(el, 'ID');
   const subject = about !== null ? resolveIri(about, base) : id !== null ? resolveIri(`#${id}`, base) : undefined;
   const isDescription = elementIri(el) === `${RDF}Description`;
-  if (subject && elementIri(el) === `${SWRL}Imp`) c.rules += 1;
   const node = subject ? c.node(subject) : undefined;
   if (node && !isDescription) node.types.add(elementIri(el));
 
@@ -205,7 +184,7 @@ function readRdfNode(el: Element, c: Collector, docBase: string): string | undef
   return subject;
 }
 
-function readRdfXml(doc: Document, fileName: string): Vocabulary {
+function readRdfXml(doc: Document, fileName: string): Loaded {
   const root = doc.documentElement;
   const c = new Collector();
   const docBase = baseOf(root, 'http://example.org/ontology');
@@ -220,12 +199,22 @@ function readRdfXml(doc: Document, fileName: string): Vocabulary {
   }
   const defaultNs = root.getAttribute('xmlns');
   if (defaultNs) prefixes[''] = defaultNs;
-  return build(c, ontologyIri, prefixes, { fileName, format: 'RDF/XML' });
+  return build(c, ontologyIri, prefixes, { fileName, format: 'RDF/XML' }, rdfXmlRules(root, docBase));
 }
 
 // ------------------------------------------------------------------ OWL/XML
 
-function readOwlXml(doc: Document, fileName: string): Vocabulary {
+/** Prefixes OWL/XML files may use without declaring them. */
+const STANDARD_PREFIXES: Readonly<Record<string, string>> = {
+  owl: OWL,
+  rdf: RDF,
+  rdfs: RDFS,
+  xsd: XSD,
+  swrl: SWRL,
+  swrlb: 'http://www.w3.org/2003/11/swrlb#',
+};
+
+function readOwlXml(doc: Document, fileName: string): Loaded {
   const root = doc.documentElement;
   const base = baseOf(root, root.getAttribute('ontologyIRI') ?? 'http://example.org/ontology');
   const ontologyIri = root.getAttribute('ontologyIRI') ?? base;
@@ -233,6 +222,7 @@ function readOwlXml(doc: Document, fileName: string): Vocabulary {
   for (const p of Array.from(root.children).filter((e) => e.localName === 'Prefix')) {
     prefixes[p.getAttribute('name') ?? ''] = p.getAttribute('IRI') ?? '';
   }
+  const known: Record<string, string> = { ...STANDARD_PREFIXES, '': namespaceOf(ontologyIri), ...prefixes };
   const iriOf = (el: Element | undefined): string | undefined => {
     if (!el) return undefined;
     const full = el.getAttribute('IRI');
@@ -240,7 +230,7 @@ function readOwlXml(doc: Document, fileName: string): Vocabulary {
     const abbr = el.getAttribute('abbreviatedIRI');
     if (abbr) {
       const [p, local] = abbr.includes(':') ? abbr.split(/:(.*)/s) : ['', abbr];
-      return (prefixes[p] ?? '') + local;
+      return (known[p] ?? '') + local;
     }
     return undefined;
   };
@@ -311,12 +301,9 @@ function readOwlXml(doc: Document, fileName: string): Vocabulary {
         if (subj && prop === `${RDFS}comment`) c.node(subj).comment ??= val;
         break;
       }
-      case 'DLSafeRule':
-        c.rules += 1;
-        break;
     }
   }
-  return build(c, ontologyIri, prefixes, { fileName, format: 'OWL/XML' });
+  return build(c, ontologyIri, prefixes, { fileName, format: 'OWL/XML' }, owlXmlRules(root, iriOf));
 }
 
 // ------------------------------------------------------------------ entry point
@@ -339,8 +326,8 @@ export function readOwl(text: string, fileName: string): ReadResult {
     return { ok: false, error: 'The XML in this file has an error. Open it in Protégé and save it again.' };
   }
   const root = doc.documentElement;
-  if (root.namespaceURI === RDF && root.localName === 'RDF') return { ok: true, vocab: readRdfXml(doc, fileName) };
-  if (root.namespaceURI === OWL && root.localName === 'Ontology') return { ok: true, vocab: readOwlXml(doc, fileName) };
+  if (root.namespaceURI === RDF && root.localName === 'RDF') return { ok: true, ...readRdfXml(doc, fileName) };
+  if (root.namespaceURI === OWL && root.localName === 'Ontology') return { ok: true, ...readOwlXml(doc, fileName) };
   return {
     ok: false,
     error: 'This XML file is not an ontology in RDF/XML or OWL/XML. In Protégé, save it as RDF/XML Syntax and try again.',

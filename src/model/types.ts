@@ -60,7 +60,7 @@ export interface Vocabulary {
   readonly fileName?: string;
   /** Format the file was read from. */
   readonly format?: 'RDF/XML' | 'OWL/XML';
-  /** Number of SWRL rules found in the file (they are not imported). */
+  /** Number of SWRL rules found in the file (readOwl also returns them as editable rules). */
   readonly rulesInFile?: number;
 }
 

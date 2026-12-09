@@ -268,5 +268,35 @@ export function exampleRules(): Rule[] {
       ],
       head: [atom('data', 'hasFine', [v('m'), v('f')])],
     },
+    {
+      // A bigger example that uses every part of the diagram: a chain of things, tests on one value,
+      // a test on two values, a chain of calculations, and several facts in THEN.
+      id: newId('r'),
+      name: 'R3_LongBookLateFee',
+      comment: 'Late long book: every 100 pages over 400 add 1 to the daily fine. M01: 8 days x (0.5 + 1.4) = 15.2.',
+      enabled: true,
+      body: [
+        atom('class', 'Member', [v('m')]),
+        atom('object', 'hasLoan', [v('m'), v('l')]),
+        atom('object', 'loanOf', [v('l'), v('b')]),
+        atom('class', 'Book', [v('b')]),
+        atom('data', 'hasPages', [v('b'), v('p')]),
+        atom('data', 'daysLate', [v('l'), v('d')]),
+        atom('data', 'finePerDay', [v('l'), v('r')]),
+        atom('builtin', 'greaterThan', [v('p'), lit('400', 'xsd:int')]),
+        atom('builtin', 'greaterThan', [v('d'), lit('0', 'xsd:int')]),
+        atom('builtin', 'subtract', [v('over'), v('p'), lit('400', 'xsd:int')]),
+        atom('builtin', 'divide', [v('extra'), v('over'), lit('100', 'xsd:int')]),
+        atom('builtin', 'add', [v('rate'), v('r'), v('extra')]),
+        atom('builtin', 'greaterThan', [v('rate'), v('r')]),
+        atom('builtin', 'multiply', [v('f'), v('d'), v('rate')]),
+      ],
+      head: [
+        atom('class', 'LongBook', [v('b')]),
+        atom('class', 'OverdueLoan', [v('l')]),
+        atom('class', 'MemberWithFine', [v('m')]),
+        atom('data', 'hasFine', [v('m'), v('f')]),
+      ],
+    },
   ];
 }

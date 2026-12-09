@@ -8,7 +8,25 @@ interface RuleListProps {
   rules: readonly Rule[];
   selectedId: string | null;
   messages: ReadonlyMap<string, readonly Message[]>;
+  saveStatus: SaveStatus;
   dispatch: (a: Action) => void;
+}
+
+export type SaveStatus = 'saved' | 'saving' | 'failed';
+
+function SaveState({ status }: { status: SaveStatus }) {
+  if (status === 'failed') {
+    return (
+      <span class="save-state failed" role="alert" title="This browser blocks storage (private mode, or storage is full). Copy your rules from the Protégé tab before you close or refresh the page.">
+        ⚠ Not saved: refreshing loses your rules
+      </span>
+    );
+  }
+  return (
+    <span class={`save-state ${status}`} role="status" title="Your rules are kept in this browser only. They stay after a refresh, but not in another browser or after clearing site data.">
+      {status === 'saving' ? 'Saving…' : '✓ Saved in this browser'}
+    </span>
+  );
 }
 
 function Badge({ msgs }: { msgs: readonly Message[] }) {
@@ -19,7 +37,7 @@ function Badge({ msgs }: { msgs: readonly Message[] }) {
   return <span class="badge ok" title="Rule is valid">✓</span>;
 }
 
-export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProps) {
+export function RuleList({ rules, selectedId, messages, saveStatus, dispatch }: RuleListProps) {
   const selected = rules.find((r) => r.id === selectedId);
   const bodyRef = useFlip<HTMLTableSectionElement>(rules);
   return (
@@ -42,6 +60,7 @@ export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProp
           Delete
         </button>
         <span class="muted small">Moving rules only changes this list, not the results.</span>
+        <SaveState status={saveStatus} />
       </div>
       <div class="table-wrap">
         <table>

@@ -10,6 +10,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import org.semanticweb.owlapi.apibinding.OWLManager;
+import org.semanticweb.owlapi.formats.OWLXMLDocumentFormat;
+import org.semanticweb.owlapi.formats.RDFXMLDocumentFormat;
 import org.semanticweb.owlapi.model.*;
 import org.swrlapi.core.SWRLRuleEngine;
 import org.swrlapi.factory.SWRLAPIFactory;
@@ -150,10 +152,49 @@ public class Verify {
             System.out.println(String.format("%-24s %-6s %-14s %-10s %s", c.name, parse, same, infer,
                     details.isEmpty() ? c.note : String.join("; ", details)));
         }
+        failures += writeRuleFiles(dir, owl, cases);
         System.out.println();
         System.out.println("LIMIT = known SWRLAPI limitation, failing exactly as documented in docs/VERIFICATION.md");
         System.out.println(failures == 0 ? "ALL " + cases.size() + " CASES PASS" : failures + " OF " + cases.size() + " CASES FAIL");
         System.exit(failures == 0 ? 0 : 1);
+    }
+
+    // ------------------------------------------------------------------ rule files for the import test
+
+    /**
+     * Saves the library ontology with all case rules, as the OWL API writes them, in RDF/XML and OWL/XML:
+     * once with the rules parsed by SWRLAPI (what Protégé SWRLTab stores) and once built by the
+     * generated OWL API code. tests/ruleImport.test.ts imports these files and compares the SWRL text.
+     */
+    static int writeRuleFiles(File dir, File owl, List<Case> cases) {
+        try {
+            OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+            OWLOntology o = m.loadOntologyFromOntologyDocument(owl);
+            SWRLRuleEngine engine = SWRLAPIFactory.createSWRLRuleEngine(o);
+            for (Case c : cases) engine.createSWRLRule(c.name, c.swrl, c.comment, c.enabled);
+            save(m, o, new File(dir, "rules-swrlapi-rdfxml.owl"), new File(dir, "rules-swrlapi-owlxml.owl"));
+
+            OWLOntologyManager m2 = OWLManager.createOWLOntologyManager();
+            OWLOntology o2 = m2.loadOntologyFromOntologyDocument(owl);
+            for (Case c : cases) {
+                Method method = OwlapiGenerated.class.getDeclaredMethod(c.method,
+                        OWLOntologyManager.class, OWLDataFactory.class, OWLOntology.class);
+                method.setAccessible(true);
+                method.invoke(null, m2, m2.getOWLDataFactory(), o2);
+            }
+            save(m2, o2, new File(dir, "rules-owlapi-rdfxml.owl"), new File(dir, "rules-owlapi-owlxml.owl"));
+            System.out.println("rule files: " + o.getAxiomCount(AxiomType.SWRL_RULE) + " (SWRLAPI) and "
+                    + o2.getAxiomCount(AxiomType.SWRL_RULE) + " (OWL API) rules saved in RDF/XML and OWL/XML");
+            return 0;
+        } catch (Throwable e) {
+            System.out.println("rule files: FAIL " + e);
+            return 1;
+        }
+    }
+
+    static void save(OWLOntologyManager m, OWLOntology o, File rdf, File owx) throws OWLOntologyStorageException {
+        m.saveOntology(o, new RDFXMLDocumentFormat(), IRI.create(rdf.toURI()));
+        m.saveOntology(o, new OWLXMLDocumentFormat(), IRI.create(owx.toURI()));
     }
 
     static List<Case> readCases(File f) throws Exception {

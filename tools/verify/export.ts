@@ -2,6 +2,7 @@
 //   library.owl          the library sample (sampleRdfXml)
 //   cases.json / .tsv    test rules, their SWRL text and the facts we expect Drools to infer
 //   java/*.java          the Java code this tool generates, so Maven compiles and runs it
+// Verify.java then also writes rules-*-rdfxml.owl / rules-*-owlxml.owl (used by tests/ruleImport.test.ts).
 // Run: npx tsx tools/verify/export.ts
 
 import { mkdirSync, writeFileSync } from 'node:fs';

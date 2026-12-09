@@ -4,6 +4,7 @@ import { ruleSentence, type SentenceLine } from '../model/ruleSentence';
 import type { Rule } from '../model/types';
 import type { Message, Severity } from '../model/validate';
 import { varHue } from './drag';
+import { usePref } from './prefs';
 
 interface RuleDiagramProps {
   rule: Rule;
@@ -16,9 +17,8 @@ type Hover = Pick<RuleDiagramProps, 'hoverAtom' | 'onHover'>;
 type Box = Pick<GraphNode, 'x' | 'y' | 'w' | 'h' | 'row'>;
 type Part = 'if' | 'then';
 
-/** Room on both sides for edges that loop around the nodes. */
-const PAD_X = 90;
-const LOOP = 40;
+const LANE_GAP = 12;
+const ROUND = 8;
 
 function cubicAt(p0: number, p1: number, p2: number, p3: number, t: number): number {
   const u = 1 - t;
@@ -32,42 +32,75 @@ interface EdgeGeometry {
   anchor: 'middle' | 'start' | 'end';
 }
 
-/**
- * Curve from the bottom of a to the top of b when b is in the next row.
- * An edge that skips rows loops out to the left, one that goes up or sideways loops out to the right,
- * so no edge runs through another node.
- */
-function edgePath(a: Box, b: Box, all: readonly Box[]): EdgeGeometry {
-  if (b.row === a.row + 1) {
-    const x1 = a.x + a.w / 2;
-    const y1 = a.y + a.h;
-    const x2 = b.x + b.w / 2;
-    const y2 = b.y - 2;
-    const c = Math.max(24, (y2 - y1) / 2);
-    return {
-      d: `M ${x1} ${y1} C ${x1} ${y1 + c}, ${x2} ${y2 - c}, ${x2} ${y2}`,
-      // Labels sit near the target end, where sibling edges are far apart.
-      mx: cubicAt(x1, x1, x2, x2, 0.72),
-      my: cubicAt(y1, y1 + c, y2 - c, y2, 0.72) - 4,
-      anchor: 'middle',
-    };
-  }
-  const left = b.row > a.row;
-  const lo = Math.min(a.row, b.row);
-  const hi = Math.max(a.row, b.row);
-  const passed = all.filter((n) => n.row >= lo && n.row <= hi);
-  const out = left ? Math.min(...passed.map((n) => n.x)) - LOOP : Math.max(...passed.map((n) => n.x + n.w)) + LOOP;
-  const x1 = left ? a.x : a.x + a.w;
-  const x2 = left ? b.x - 2 : b.x + b.w + 2;
-  const y1 = a.y + 15;
-  const y2 = b.y + 15;
-  const edgeX = cubicAt(x1, out, out, x2, 0.5);
+/** Curve from the bottom of a to the top of b, for b in the next row. */
+function directPath(a: Box, b: Box): EdgeGeometry {
+  const x1 = a.x + a.w / 2;
+  const y1 = a.y + a.h;
+  const x2 = b.x + b.w / 2;
+  const y2 = b.y - 2;
+  const c = Math.max(24, (y2 - y1) / 2);
   return {
-    d: `M ${x1} ${y1} C ${out} ${y1}, ${out} ${y2}, ${x2} ${y2}`,
-    mx: left ? edgeX - 5 : edgeX + 5,
-    my: (y1 + y2) / 2,
-    anchor: left ? 'end' : 'start',
+    d: `M ${x1} ${y1} C ${x1} ${y1 + c}, ${x2} ${y2 - c}, ${x2} ${y2}`,
+    // Labels sit near the target end, where sibling edges are far apart.
+    mx: cubicAt(x1, x1, x2, x2, 0.72),
+    my: cubicAt(y1, y1 + c, y2 - c, y2, 0.72) - 4,
+    anchor: 'middle',
   };
+}
+
+/**
+ * An edge that skips rows, goes up, or stays in its row: it leaves a downwards (or sideways, when going up),
+ * crosses to a lane outside all nodes in the free gap below a's row, runs along the lane, and enters b from the side.
+ * So it never runs through another node. dir = -1 for the left lane, +1 for the right lane.
+ */
+function lanePath(a: Box, b: Box, all: readonly Box[], lane: number, dir: -1 | 1): EdgeGeometry {
+  const down = b.row > a.row;
+  const rowBottom = Math.max(...all.filter((n) => n.row === a.row).map((n) => n.y + n.h));
+  const x1 = down ? a.x + a.w / 2 : dir < 0 ? a.x : a.x + a.w;
+  const y1 = down ? a.y + a.h : a.y + 15;
+  const yA = down ? rowBottom + 18 : y1;
+  const x2 = dir < 0 ? b.x - 2 : b.x + b.w + 2;
+  const y2 = b.y + 15;
+  const r = ROUND;
+  const turnDown = y2 > yA ? 1 : -1;
+  const start = down
+    ? `M ${x1} ${y1} L ${x1} ${yA - r} Q ${x1} ${yA}, ${x1 + dir * r} ${yA}`
+    : `M ${x1} ${y1}`;
+  const d = `${start} L ${lane - dir * r} ${yA} Q ${lane} ${yA}, ${lane} ${yA + turnDown * r} L ${lane} ${y2 - turnDown * r} Q ${lane} ${y2}, ${lane - dir * r} ${y2} L ${x2} ${y2}`;
+  return { d, mx: lane + dir * 6, my: (yA + y2) / 2 + 4, anchor: dir < 0 ? 'end' : 'start' };
+}
+
+interface Routed {
+  e: GraphEdge;
+  geo: EdgeGeometry;
+}
+
+/** Route every edge; lane edges get their own lane on the side nearer to their target. Returns the room each side needs. */
+function routeEdges(graph: PatternGraph): { routed: Routed[]; padL: number; padR: number } {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  let left = 0;
+  let right = 0;
+  let padL = 10;
+  let padR = 10;
+  const routed: Routed[] = [];
+  for (const e of graph.edges) {
+    const a = byId.get(e.from);
+    const b = byId.get(e.to);
+    if (!a || !b) continue;
+    if (b.row === a.row + 1) {
+      routed.push({ e, geo: directPath(a, b) });
+      continue;
+    }
+    const dir: -1 | 1 = b.x + b.w / 2 < graph.width / 2 ? -1 : 1;
+    const k = dir < 0 ? left++ : right++;
+    const lane = dir < 0 ? 6 - k * LANE_GAP : graph.width - 6 + k * LANE_GAP;
+    const labelRoom = e.label ? (e.label.length + 2) * 6.6 + 34 : 0;
+    const need = 16 + k * LANE_GAP + labelRoom;
+    if (dir < 0) padL = Math.max(padL, need);
+    else padR = Math.max(padR, need);
+    routed.push({ e, geo: lanePath(a, b, graph.nodes, lane, dir) });
+  }
+  return { routed, padL, padR };
 }
 
 function severityMap(messages: readonly Message[]): Map<string, Severity> {
@@ -92,15 +125,13 @@ function NumBadge({ x, y, num, part }: { x: number; y: number; num: string; part
 
 interface EdgeProps extends Hover {
   e: GraphEdge;
-  a: Box;
-  b: Box;
-  all: readonly Box[];
+  geo: EdgeGeometry;
   part: Part;
   sev?: Severity;
 }
 
-function Edge({ e, a, b, all, part, sev, hoverAtom, onHover }: EdgeProps) {
-  const { d, mx, my, anchor } = edgePath(a, b, all);
+function Edge({ e, geo, part, sev, hoverAtom, onHover }: EdgeProps) {
+  const { d, mx, my, anchor } = geo;
   const tone = sev === 'error' ? 'error' : e.style === 'input' ? 'calc' : part;
   // Arrowheads for properties and for values feeding a calculation; never into a test.
   const intoTest = e.to.startsWith('c:');
@@ -186,11 +217,11 @@ interface PictureProps extends Hover {
 
 function Picture({ graph, part, sevOf, hoverAtom, onHover, label }: PictureProps) {
   if (graph.nodes.length === 0) return <p class="muted small">Nothing here yet.</p>;
-  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
-  const w = graph.width + 2 * PAD_X;
+  const { routed, padL, padR } = routeEdges(graph);
+  const w = graph.width + padL + padR;
   return (
     <div class="graph-wrap">
-      <svg class="graph" width={w} height={graph.height} viewBox={`${-PAD_X} 0 ${w} ${graph.height}`} role="img" aria-label={label}>
+      <svg class="graph" width={w} height={graph.height} viewBox={`${-padL} 0 ${w} ${graph.height}`} role="img" aria-label={label}>
         <defs>
           {(['if', 'then', 'calc', 'error'] as const).map((m) => (
             <marker key={m} id={`arrow-${part}-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -198,12 +229,9 @@ function Picture({ graph, part, sevOf, hoverAtom, onHover, label }: PictureProps
             </marker>
           ))}
         </defs>
-        {graph.edges.map((e) => {
-          const a = byId.get(e.from);
-          const b = byId.get(e.to);
-          if (!a || !b) return null;
-          return <Edge key={e.id} e={e} a={a} b={b} all={graph.nodes} part={part} sev={sevOf.get(e.atomId)} hoverAtom={hoverAtom} onHover={onHover} />;
-        })}
+        {routed.map(({ e, geo }) => (
+          <Edge key={e.id} e={e} geo={geo} part={part} sev={sevOf.get(e.atomId)} hoverAtom={hoverAtom} onHover={onHover} />
+        ))}
         {graph.nodes.map((n) => (
           <Node key={n.id} n={n} part={part} sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} />
         ))}
@@ -212,8 +240,19 @@ function Picture({ graph, part, sevOf, hoverAtom, onHover, label }: PictureProps
   );
 }
 
+/** The numbered lines in words, in a section the student can close. The choice is remembered. */
 function Lines({ lines, part, hoverAtom, onHover }: Hover & { lines: readonly SentenceLine[]; part: Part }) {
+  const [open, setOpen] = usePref(`words-${part}`, true);
   if (lines.length === 0) return <p class="muted small">(nothing yet)</p>;
+  return (
+    <details class="dsection" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>In words ({lines.length})</summary>
+      <LineList lines={lines} part={part} hoverAtom={hoverAtom} onHover={onHover} />
+    </details>
+  );
+}
+
+function LineList({ lines, part, hoverAtom, onHover }: Hover & { lines: readonly SentenceLine[]; part: Part }) {
   return (
     <ol class="slines">
       {lines.map((l) => (
@@ -258,6 +297,16 @@ export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramP
         <Picture graph={graph.thenPart} part="then" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`THEN picture: ${thenWords}`} />
       </section>
 
+      <Legend />
+    </div>
+  );
+}
+
+function Legend() {
+  const [open, setOpen] = usePref('legend', true);
+  return (
+    <details class="dsection legend-box" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>What the shapes mean</summary>
       <ul class="legend small">
         <li><span class="lg box" /> box: a thing (individual), with its classes inside</li>
         <li><span class="lg pill" /> rounded: a value; a test or calculation on it is written inside</li>
@@ -266,6 +315,6 @@ export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramP
         <li><span class="lg then" /> pink: what the rule adds (+)</li>
         <li><span class="num body">1</span> numbers match the cards. They are labels, not steps: Protégé checks all IF conditions together.</li>
       </ul>
-    </div>
+    </details>
   );
 }

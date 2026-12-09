@@ -24,12 +24,26 @@ export type Action =
   | { type: 'addItem'; item: PaletteItem; zone?: Zone; index?: number }
   | { type: 'setZone'; zone: Zone }
   | { type: 'setVocab'; vocab: Vocabulary }
+  /** A new ontology with its rules (from a file, or the sample). See rulesAfterLoad. */
+  | { type: 'loadOntology'; vocab: Vocabulary; rules: readonly Rule[] }
   | { type: 'setTheme'; theme: Theme }
   | { type: 'reset' };
 
 export function initialState(): AppState {
   const rules = exampleRules();
   return { vocab: SAMPLE_VOCABULARY, rules, selectedId: rules[0].id, activeZone: 'body', theme: 'system' };
+}
+
+/**
+ * Rules after loading an ontology: the file's rules replace the current ones.
+ * A file without rules keeps the current rules when they were made for a file too
+ * (the student is reloading an updated ontology); otherwise one empty rule, because
+ * rules written for the sample would not match the new names.
+ */
+export function rulesAfterLoad(state: AppState, vocab: Vocabulary, rules: readonly Rule[]): readonly Rule[] {
+  if (rules.length > 0) return rules;
+  if (state.vocab.source === 'file' && vocab.source === 'file' && state.rules.length > 0) return state.rules;
+  return [emptyRule([])];
 }
 
 function replaceRule(rules: readonly Rule[], rule: Rule): Rule[] {
@@ -79,6 +93,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, activeZone: action.zone };
     case 'setVocab':
       return { ...state, vocab: action.vocab };
+    case 'loadOntology': {
+      const rules = rulesAfterLoad(state, action.vocab, action.rules);
+      const selectedId = rules.some((r) => r.id === state.selectedId) ? state.selectedId : rules[0].id;
+      return { ...state, vocab: action.vocab, rules, selectedId, activeZone: 'body' };
+    }
     case 'setTheme':
       return { ...state, theme: action.theme };
     case 'reset':
@@ -90,11 +109,13 @@ export function reducer(state: AppState, action: Action): AppState {
 
 const KEY = 'swrl-rule-builder:v1';
 
-export function saveState(state: AppState): void {
+/** Saves in this browser. Returns false when storage is full or blocked (private mode); the app still works. */
+export function saveState(state: AppState): boolean {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Storage full or blocked (private mode): the app still works, it just does not autosave.
+    return false;
   }
 }
 
