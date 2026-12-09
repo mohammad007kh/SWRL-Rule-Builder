@@ -2,6 +2,7 @@ import { ruleText } from '../model/swrlText';
 import type { Rule } from '../model/types';
 import type { Message } from '../model/validate';
 import type { Action } from '../state/store';
+import { leaveThen, useFlip } from './motion';
 
 interface RuleListProps {
   rules: readonly Rule[];
@@ -20,6 +21,7 @@ function Badge({ msgs }: { msgs: readonly Message[] }) {
 
 export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProps) {
   const selected = rules.find((r) => r.id === selectedId);
+  const bodyRef = useFlip<HTMLTableSectionElement>(rules);
   return (
     <section class="rulelist" aria-label="Rules">
       <div class="toolbar">
@@ -31,7 +33,10 @@ export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProp
           class="danger"
           disabled={!selected}
           onClick={() => {
-            if (selected && window.confirm(`Delete rule "${selected.name}"?`)) dispatch({ type: 'deleteRule', id: selected.id });
+            if (selected && window.confirm(`Delete rule "${selected.name}"?`)) {
+              const row = bodyRef.current?.querySelector(`[data-flip="${selected.id}"]`) ?? null;
+              leaveThen(row, () => dispatch({ type: 'deleteRule', id: selected.id }));
+            }
           }}
         >
           Delete
@@ -50,10 +55,11 @@ export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProp
               <th scope="col"><span class="sr-only">Move</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody ref={bodyRef}>
             {rules.map((r, i) => (
               <tr
                 key={r.id}
+                data-flip={r.id}
                 class={r.id === selectedId ? 'selected' : ''}
                 aria-selected={r.id === selectedId}
                 onClick={() => dispatch({ type: 'selectRule', id: r.id })}

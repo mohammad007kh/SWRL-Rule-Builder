@@ -6,6 +6,7 @@ import type { Rule, Vocabulary, Zone } from '../model/types';
 import { hasErrors, type Message, statusLine } from '../model/validate';
 import { AtomCard, type CardActions } from './AtomCard';
 import { currentDrag, endDrag } from './drag';
+import { useFlip } from './motion';
 import type { Action } from '../state/store';
 
 interface RuleEditorProps {
@@ -13,6 +14,8 @@ interface RuleEditorProps {
   vocab: Vocabulary;
   messages: readonly Message[];
   activeZone: Zone;
+  hoverAtom: string | null;
+  onHover: (atomId: string | null) => void;
   dispatch: (a: Action) => void;
 }
 
@@ -26,7 +29,8 @@ function dropIndex(list: HTMLElement, clientY: number): number {
   return i < 0 ? cards.length : i;
 }
 
-export function RuleEditor({ rule, vocab, messages, activeZone, dispatch }: RuleEditorProps) {
+export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHover, dispatch }: RuleEditorProps) {
+  const zonesRef = useFlip<HTMLDivElement>(rule);
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ zone: Zone; index: number } | null>(null);
   const update = (r: Rule): void => dispatch({ type: 'updateRule', rule: r });
@@ -46,6 +50,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, dispatch }: Rule
     onAddSlot: (id) => update(addArg(rule, id)),
     onRemoveSlot: (id) => update(removeLastArg(rule, id)),
     onOpenSlot: setOpenSlot,
+    onHover,
   };
 
   const onDrop = (zone: Zone, e: DragEvent): void => {
@@ -101,6 +106,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, dispatch }: Rule
               variables={variables}
               messages={messages.filter((m) => m.atomId === atom.id)}
               openSlot={openSlot}
+              highlighted={hoverAtom === atom.id}
               actions={actions}
             />,
             i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">^</li> : null,
@@ -133,7 +139,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, dispatch }: Rule
           <input type="checkbox" checked={rule.enabled} onChange={() => update({ ...rule, enabled: !rule.enabled })} /> Enabled
         </label>
       </div>
-      <div class="zones">
+      <div class="zones" ref={zonesRef}>
         {zoneView('body', 'IF (body)', 'conditions, all must be true')}
         <div class="arrow" aria-hidden="true">→</div>
         {zoneView('head', 'THEN (head)', 'what the rule adds')}

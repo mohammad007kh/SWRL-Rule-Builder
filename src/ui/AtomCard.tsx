@@ -3,6 +3,7 @@ import { argText, predicateText } from '../model/swrlText';
 import type { Arg, Atom, Vocabulary, Zone } from '../model/types';
 import type { Message } from '../model/validate';
 import { endDrag, startDrag, varHue } from './drag';
+import { leaveThen } from './motion';
 import { SlotPicker } from './SlotPicker';
 
 export interface CardActions {
@@ -14,6 +15,7 @@ export interface CardActions {
   onAddSlot: (atomId: string) => void;
   onRemoveSlot: (atomId: string) => void;
   onOpenSlot: (key: string | null) => void;
+  onHover: (atomId: string | null) => void;
 }
 
 interface AtomCardProps {
@@ -25,6 +27,7 @@ interface AtomCardProps {
   variables: readonly string[];
   messages: readonly Message[];
   openSlot: string | null;
+  highlighted: boolean;
   actions: CardActions;
 }
 
@@ -47,7 +50,7 @@ function slotRole(atom: Atom, i: number): string {
   return i === 0 ? 'subject' : 'object';
 }
 
-export function AtomCard({ atom, zone, position, total, vocab, variables, messages, openSlot, actions }: AtomCardProps) {
+export function AtomCard({ atom, zone, position, total, vocab, variables, messages, openSlot, highlighted, actions }: AtomCardProps) {
   const def = atom.kind === 'builtin' ? findBuiltin(atom.predicate) : undefined;
   const severity = messages.some((m) => m.severity === 'error') ? 'error' : messages.some((m) => m.severity === 'warning') ? 'warning' : '';
   const canAdd = def ? atom.args.length < def.maxArgs : false;
@@ -59,7 +62,7 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      actions.onDelete(atom.id);
+      leaveThen(e.currentTarget as Element, () => actions.onDelete(atom.id));
     } else if (e.altKey && e.key === 'ArrowUp') {
       e.preventDefault();
       actions.onShift(atom.id, -1);
@@ -71,8 +74,11 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
 
   return (
     <li
-      class={`card kind-${atom.kind} ${severity}`}
+      class={`card kind-${atom.kind} ${severity} ${highlighted ? 'hl' : ''}`}
+      data-flip={atom.id}
       tabIndex={0}
+      onMouseEnter={() => actions.onHover(atom.id)}
+      onMouseLeave={() => actions.onHover(null)}
       draggable
       data-atom-id={atom.id}
       aria-label={`${KIND_LABEL[atom.kind]} ${position + 1} of ${total}: ${pred}(${atom.args.map(argText).join(', ')})`}
@@ -130,7 +136,7 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
         <button type="button" class="mini" disabled={position === total - 1} title="Move down (Alt+↓)" aria-label="Move down" onClick={() => actions.onShift(atom.id, 1)}>↓</button>
         <button type="button" class="mini" title={`Move to ${other}`} aria-label={`Move to ${other}`} onClick={() => actions.onSwapZone(atom.id)}>⇄ {other}</button>
         <button type="button" class="mini" title="Duplicate" aria-label="Duplicate" onClick={() => actions.onDuplicate(atom.id)}>⧉</button>
-        <button type="button" class="mini danger" title="Delete (Delete key)" aria-label="Delete" onClick={() => actions.onDelete(atom.id)}>✕</button>
+        <button type="button" class="mini danger" title="Delete (Delete key)" aria-label="Delete" onClick={(e) => leaveThen((e.currentTarget as Element).closest('li.card'), () => actions.onDelete(atom.id))}>✕</button>
       </div>
       {messages.length > 0 && (
         <ul class="card-msgs">

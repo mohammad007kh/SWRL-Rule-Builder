@@ -4,14 +4,18 @@ import { ruleText } from '../model/swrlText';
 import type { Rule, Vocabulary } from '../model/types';
 import { DICTIONARY_BASE, hasErrors, type Message } from '../model/validate';
 import { CopyButton } from './CopyButton';
+import { RuleDiagram } from './RuleDiagram';
 
-type Tab = 'swrl' | 'swrlapi' | 'owlapi' | 'checks';
+type Tab = 'diagram' | 'swrl' | 'swrlapi' | 'owlapi' | 'checks';
 
 interface OutputPanelProps {
   rule: Rule | undefined;
   rules: readonly Rule[];
   vocab: Vocabulary;
   messages: ReadonlyMap<string, readonly Message[]>;
+  hoverAtom: string | null;
+  onHover: (atomId: string | null) => void;
+  onCollapse?: () => void;
 }
 
 function Checks({ msgs }: { msgs: readonly Message[] }) {
@@ -36,8 +40,8 @@ function Checks({ msgs }: { msgs: readonly Message[] }) {
   );
 }
 
-export function OutputPanel({ rule, rules, vocab, messages }: OutputPanelProps) {
-  const [tab, setTab] = useState<Tab>('swrl');
+export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, onCollapse }: OutputPanelProps) {
+  const [tab, setTab] = useState<Tab>('diagram');
   const [scope, setScope] = useState<'one' | 'all'>('all');
   const ruleMsgs = rule ? (messages.get(rule.id) ?? []) : [];
   const valid = rules.filter((r) => !hasErrors(messages.get(r.id) ?? []));
@@ -54,15 +58,21 @@ export function OutputPanel({ rule, rules, vocab, messages }: OutputPanelProps) 
   );
 
   const tabs: [Tab, string][] = [
-    ['swrl', 'SWRL for Protégé'],
-    ['swrlapi', 'Java · SWRLAPI'],
-    ['owlapi', 'Java · OWL API'],
+    ['diagram', 'Diagram'],
+    ['swrl', 'Protégé'],
+    ['swrlapi', 'SWRLAPI'],
+    ['owlapi', 'OWL API'],
     ['checks', `Checks${ruleMsgs.length ? ` (${ruleMsgs.length})` : ''}`],
   ];
 
   return (
     <aside class="output" aria-label="Output">
       <div class="tabs" role="tablist">
+        {onCollapse && (
+          <button type="button" class="collapse-btn" title="Hide this panel" aria-label="Hide the output panel" aria-expanded="true" onClick={onCollapse}>
+            »
+          </button>
+        )}
         {tabs.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} class={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
             {label}
@@ -70,8 +80,18 @@ export function OutputPanel({ rule, rules, vocab, messages }: OutputPanelProps) 
         ))}
       </div>
 
+      {tab === 'diagram' && (
+        <div class="pane fade-in" role="tabpanel" key="diagram">
+          {rule ? (
+            <RuleDiagram rule={rule} messages={ruleMsgs} hoverAtom={hoverAtom} onHover={onHover} />
+          ) : (
+            <p class="muted">Select a rule.</p>
+          )}
+        </div>
+      )}
+
       {tab === 'swrl' && (
-        <div class="pane" role="tabpanel">
+        <div class="pane fade-in" role="tabpanel">
           {rule ? (
             <>
               <h3>{rule.name || '(no name)'}</h3>
@@ -97,7 +117,7 @@ export function OutputPanel({ rule, rules, vocab, messages }: OutputPanelProps) 
       )}
 
       {(tab === 'swrlapi' || tab === 'owlapi') && (
-        <div class="pane" role="tabpanel">
+        <div class="pane fade-in" role="tabpanel">
           <div class="row">
             <label class="small">
               <input type="radio" name="scope" checked={scope === 'all'} onChange={() => setScope('all')} /> All rules
@@ -119,7 +139,7 @@ export function OutputPanel({ rule, rules, vocab, messages }: OutputPanelProps) 
       )}
 
       {tab === 'checks' && (
-        <div class="pane" role="tabpanel">
+        <div class="pane fade-in" role="tabpanel">
           {rule ? <Checks msgs={ruleMsgs} /> : <p class="muted">Select a rule.</p>}
         </div>
       )}

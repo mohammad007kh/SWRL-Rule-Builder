@@ -39,10 +39,13 @@ test('build a rule by dragging, then copy valid SWRL and Java', async ({ page })
   await pickValue(page, cmp.locator('.slot').nth(1), '400', 'xsd:int');
 
   await expect(page.locator('.status')).toHaveText('✓ Rule is valid');
+  await expect(page.locator('.sentence')).toContainText('?b has pages ?p');
+  await expect(page.locator('.gnode.builtin')).toContainText('?p > 400');
+  await page.getByRole('tab', { name: 'Protégé' }).click();
   await expect(page.locator('.code-block').first()).toHaveText(
     'Book(?b) ^ hasPages(?b, ?p) ^ swrlb:greaterThan(?p, "400"^^xsd:int) -> LongBook(?b)',
   );
-  await page.getByRole('tab', { name: 'Java · SWRLAPI' }).click();
+  await page.getByRole('tab', { name: 'SWRLAPI' }).click();
   await expect(page.locator('.code-block.java')).toContainText('ruleEngine.createSWRLRule("R3_LongBook",');
   expect(Date.now() - started).toBeLessThan(120_000);
 });
@@ -102,5 +105,27 @@ test('narrow screen shows panels as tabs', async ({ page }) => {
   await page.getByRole('button', { name: 'Palette' }).click();
   await expect(page.locator('.palette')).toBeVisible();
   await page.getByRole('button', { name: 'Output' }).click();
-  await expect(page.getByRole('tab', { name: 'SWRL for Protégé' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Protégé' })).toBeVisible();
+});
+
+test('side panels collapse and open again, and stay that way after reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Hide the palette' }).click();
+  await expect(page.locator('.palette')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hide the output panel' }).click();
+  await expect(page.getByRole('tab', { name: 'Diagram' })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Show the palette' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show the palette' }).click();
+  await page.getByRole('button', { name: 'Show the output panel' }).click();
+  await expect(page.locator('.palette')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Diagram' })).toBeVisible();
+});
+
+test('diagram shows the rule as a picture and as words, linked to the cards', async ({ page }) => {
+  await expect(page.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.sentence')).toContainText('?m is a Member');
+  await expect(page.locator('.sentence')).toContainText('?m is an Adult');
+  await expect(page.locator('.gnode.builtin')).toContainText('?a ≥ 18');
+  await page.locator('.zone.body .card').first().hover();
+  await expect(page.locator('.spart.hl')).toHaveText('?m is a Member');
 });

@@ -6,6 +6,7 @@ import { endDrag, startDrag } from './drag';
 interface PaletteProps {
   vocab: Vocabulary;
   onAdd: (item: PaletteItem) => void;
+  onCollapse?: () => void;
 }
 
 interface Entry {
@@ -93,7 +94,7 @@ function buildGroups(vocab: Vocabulary): Group[] {
   ];
 }
 
-export function Palette({ vocab, onAdd }: PaletteProps) {
+export function Palette({ vocab, onAdd, onCollapse }: PaletteProps) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => buildGroups(vocab), [vocab]);
   const q = query.trim().toLowerCase();
@@ -108,6 +109,14 @@ export function Palette({ vocab, onAdd }: PaletteProps) {
 
   return (
     <nav class="palette" aria-label="Palette">
+      <div class="panel-head">
+        <h2>Palette</h2>
+        {onCollapse && (
+          <button type="button" class="collapse-btn" title="Hide this panel" aria-label="Hide the palette" aria-expanded="true" onClick={onCollapse}>
+            «
+          </button>
+        )}
+      </div>
       <input
         type="search"
         class="search"
