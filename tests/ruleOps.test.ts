@@ -74,3 +74,32 @@ describe('rule operations', () => {
     expect(c.body[0].id).not.toBe(rules[0].body[0].id);
   });
 });
+
+describe('smart default variables', () => {
+  const base = { id: 'r', name: 'R', comment: '', enabled: true, head: [] };
+  const book = atomFromItem({ kind: 'class', predicate: 'Book' }, V);
+  const rule = { ...base, body: [book] };
+
+  it('reuses the variable of a related class', () => {
+    expect(atomFromItem({ kind: 'class', predicate: 'LongBook' }, V, rule).args).toEqual([{ kind: 'var', name: 'b' }]);
+    expect(atomFromItem({ kind: 'data', predicate: 'hasPages' }, V, rule).args).toEqual([
+      { kind: 'var', name: 'b' },
+      { kind: 'var', name: 'p' },
+    ]);
+  });
+
+  it('follows property ranges: hasLoan(?m, ?l) then daysLate uses ?l', () => {
+    const r = { ...base, body: [atomFromItem({ kind: 'object', predicate: 'hasLoan' }, V)] };
+    expect(atomFromItem({ kind: 'data', predicate: 'daysLate' }, V, r).args[0]).toEqual({ kind: 'var', name: 'l' });
+  });
+
+  it('never reuses a variable of an unrelated class', () => {
+    const loan = { ...base, body: [atomFromItem({ kind: 'class', predicate: 'Loan' }, V)] };
+    expect(atomFromItem({ kind: 'class', predicate: 'LongBook' }, V, loan).args).toEqual([{ kind: 'var', name: 'l2' }]);
+  });
+
+  it('gives a fresh value variable when the letter is taken', () => {
+    const r = { ...base, body: [atomFromItem({ kind: 'data', predicate: 'dueDate' }, V)] };
+    expect(atomFromItem({ kind: 'data', predicate: 'daysLate' }, V, r).args[1]).toEqual({ kind: 'var', name: 'd2' });
+  });
+});

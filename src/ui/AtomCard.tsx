@@ -1,0 +1,144 @@
+import { findBuiltin, roleOf } from '../model/builtins';
+import { argText, predicateText } from '../model/swrlText';
+import type { Arg, Atom, Vocabulary, Zone } from '../model/types';
+import type { Message } from '../model/validate';
+import { endDrag, startDrag, varHue } from './drag';
+import { SlotPicker } from './SlotPicker';
+
+export interface CardActions {
+  onArg: (atomId: string, index: number, arg: Arg) => void;
+  onShift: (atomId: string, delta: -1 | 1) => void;
+  onSwapZone: (atomId: string) => void;
+  onDuplicate: (atomId: string) => void;
+  onDelete: (atomId: string) => void;
+  onAddSlot: (atomId: string) => void;
+  onRemoveSlot: (atomId: string) => void;
+  onOpenSlot: (key: string | null) => void;
+}
+
+interface AtomCardProps {
+  atom: Atom;
+  zone: Zone;
+  position: number;
+  total: number;
+  vocab: Vocabulary;
+  variables: readonly string[];
+  messages: readonly Message[];
+  openSlot: string | null;
+  actions: CardActions;
+}
+
+const KIND_LABEL: Record<Atom['kind'], string> = {
+  class: 'Class atom',
+  object: 'Object property atom (OTP)',
+  data: 'Data property atom (DTP)',
+  builtin: 'Built-in atom',
+  same: 'sameAs atom',
+  different: 'differentFrom atom',
+};
+
+function slotRole(atom: Atom, i: number): string {
+  if (atom.kind === 'builtin') {
+    const def = findBuiltin(atom.predicate);
+    return def ? roleOf(def, i) : `value ${i + 1}`;
+  }
+  if (atom.kind === 'class') return 'individual';
+  if (atom.kind === 'data') return i === 0 ? 'subject' : 'value';
+  return i === 0 ? 'subject' : 'object';
+}
+
+export function AtomCard({ atom, zone, position, total, vocab, variables, messages, openSlot, actions }: AtomCardProps) {
+  const def = atom.kind === 'builtin' ? findBuiltin(atom.predicate) : undefined;
+  const severity = messages.some((m) => m.severity === 'error') ? 'error' : messages.some((m) => m.severity === 'warning') ? 'warning' : '';
+  const canAdd = def ? atom.args.length < def.maxArgs : false;
+  const canRemove = def ? atom.args.length > def.minArgs : false;
+  const other = zone === 'body' ? 'THEN' : 'IF';
+  const pred = predicateText(atom);
+
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      actions.onDelete(atom.id);
+    } else if (e.altKey && e.key === 'ArrowUp') {
+      e.preventDefault();
+      actions.onShift(atom.id, -1);
+    } else if (e.altKey && e.key === 'ArrowDown') {
+      e.preventDefault();
+      actions.onShift(atom.id, 1);
+    }
+  };
+
+  return (
+    <li
+      class={`card kind-${atom.kind} ${severity}`}
+      tabIndex={0}
+      draggable
+      data-atom-id={atom.id}
+      aria-label={`${KIND_LABEL[atom.kind]} ${position + 1} of ${total}: ${pred}(${atom.args.map(argText).join(', ')})`}
+      onDragStart={(e) => startDrag(e, { type: 'atom', atomId: atom.id })}
+      onDragEnd={endDrag}
+      onKeyDown={onKey}
+    >
+      <div class="card-main">
+        <span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>
+        <span class="pred" title={def ? `${def.help} Example: ${def.example}` : KIND_LABEL[atom.kind]}>{pred}</span>
+        <span class="paren">(</span>
+        {atom.args.map((arg, i) => {
+          const key = `${atom.id}:${i}`;
+          const style = arg.kind === 'var' ? { '--h': varHue(arg.name) } : undefined;
+          return (
+            <span key={i} class="slot-wrap">
+              {i > 0 && <span class="comma">,</span>}
+              <button
+                type="button"
+                class={`slot ${arg.kind}`}
+                style={style}
+                title={slotRole(atom, i)}
+                aria-label={`${slotRole(atom, i)}: ${arg.kind === 'empty' ? 'empty, choose a value' : argText(arg)}`}
+                aria-expanded={openSlot === key}
+                onClick={() => actions.onOpenSlot(openSlot === key ? null : key)}
+              >
+                {arg.kind === 'empty' ? <span class="role">{slotRole(atom, i)}</span> : argText(arg)}
+              </button>
+              {openSlot === key && (
+                <SlotPicker
+                  atom={atom}
+                  index={i}
+                  vocab={vocab}
+                  variables={variables}
+                  onPick={(a) => {
+                    actions.onArg(atom.id, i, a);
+                    actions.onOpenSlot(null);
+                  }}
+                  onClose={() => actions.onOpenSlot(null)}
+                />
+              )}
+            </span>
+          );
+        })}
+        <span class="paren">)</span>
+        {canAdd && (
+          <button type="button" class="mini" title="Add a value" aria-label="Add a value slot" onClick={() => actions.onAddSlot(atom.id)}>+</button>
+        )}
+        {canRemove && (
+          <button type="button" class="mini" title="Remove the last value" aria-label="Remove the last value slot" onClick={() => actions.onRemoveSlot(atom.id)}>−</button>
+        )}
+      </div>
+      <div class="card-tools">
+        <button type="button" class="mini" disabled={position === 0} title="Move up (Alt+↑)" aria-label="Move up" onClick={() => actions.onShift(atom.id, -1)}>↑</button>
+        <button type="button" class="mini" disabled={position === total - 1} title="Move down (Alt+↓)" aria-label="Move down" onClick={() => actions.onShift(atom.id, 1)}>↓</button>
+        <button type="button" class="mini" title={`Move to ${other}`} aria-label={`Move to ${other}`} onClick={() => actions.onSwapZone(atom.id)}>⇄ {other}</button>
+        <button type="button" class="mini" title="Duplicate" aria-label="Duplicate" onClick={() => actions.onDuplicate(atom.id)}>⧉</button>
+        <button type="button" class="mini danger" title="Delete (Delete key)" aria-label="Delete" onClick={() => actions.onDelete(atom.id)}>✕</button>
+      </div>
+      {messages.length > 0 && (
+        <ul class="card-msgs">
+          {messages.map((m, i) => (
+            <li key={i} class={m.severity}>{m.text}</li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}

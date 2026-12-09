@@ -30,28 +30,89 @@ export function varForProperty(propName: string, avoid: string): string {
 
 const v = (name: string): Arg => ({ kind: 'var', name });
 
+/** All super classes of a class, the class included. */
+export function ancestorsOf(vocab: Vocabulary, cls: string): Set<string> {
+  const out = new Set<string>();
+  const stack = [cls];
+  while (stack.length > 0) {
+    const c = stack.pop() as string;
+    if (out.has(c)) continue;
+    out.add(c);
+    stack.push(...(vocab.classes.find((x) => x.name === c)?.parents ?? []));
+  }
+  return out;
+}
+
+/** Same class, or one is a sub class of the other. */
+function related(vocab: Vocabulary, a: string, b: string): boolean {
+  return ancestorsOf(vocab, a).has(b) || ancestorsOf(vocab, b).has(a);
+}
+
+/** The class each variable stands for, from class atoms and property domains/ranges. */
+function typedVariables(rule: Rule, vocab: Vocabulary): Map<string, string> {
+  const types = new Map<string, string>();
+  const note = (arg: Arg | undefined, cls: string | undefined): void => {
+    if (arg?.kind === 'var' && cls && !types.has(arg.name)) types.set(arg.name, cls);
+  };
+  const atoms = [...rule.body, ...rule.head];
+  for (const a of atoms) if (a.kind === 'class') note(a.args[0], a.predicate);
+  for (const a of atoms) {
+    if (a.kind === 'object') {
+      const p = vocab.objectProps.find((x) => x.name === a.predicate);
+      note(a.args[0], p?.domain);
+      note(a.args[1], p?.range);
+    } else if (a.kind === 'data') {
+      note(a.args[0], vocab.dataProps.find((x) => x.name === a.predicate)?.domain);
+    }
+  }
+  return types;
+}
+
+function unique(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) return base;
+  let i = 2;
+  while (taken.has(`${base}${i}`)) i += 1;
+  return `${base}${i}`;
+}
+
+/**
+ * Default variables for a new card. A variable already used for the same class (or a sub or
+ * super class) is reused, so Book(?b) then LongBook gives LongBook(?b). New names never clash
+ * with variables of the rule.
+ */
+function defaults(vocab: Vocabulary, rule: Rule | undefined) {
+  const types = rule ? typedVariables(rule, vocab) : new Map<string, string>();
+  const taken = new Set(rule ? variablesOf(rule) : []);
+  const forClass = (cls: string | undefined, not: ReadonlySet<string> = new Set()): string => {
+    if (cls) {
+      for (const [name, t] of types) if (!not.has(name) && related(vocab, cls, t)) return name;
+    }
+    const name = unique(varForClass(cls), new Set([...taken, ...not]));
+    taken.add(name);
+    if (cls) types.set(name, cls);
+    return name;
+  };
+  return { forClass, taken };
+}
+
 /** Build a new atom card for a palette item, with sensible default variables. */
-export function atomFromItem(item: PaletteItem, vocab: Vocabulary): Atom {
+export function atomFromItem(item: PaletteItem, vocab: Vocabulary, rule?: Rule): Atom {
   const id = newId('a');
+  const d = defaults(vocab, rule);
   switch (item.kind) {
     case 'class':
-      return { id, kind: 'class', predicate: item.predicate, args: [v(varForClass(item.predicate))] };
+      return { id, kind: 'class', predicate: item.predicate, args: [v(d.forClass(item.predicate))] };
     case 'object': {
       const p = vocab.objectProps.find((x) => x.name === item.predicate);
-      const subj = varForClass(p?.domain);
-      let objVar = varForClass(p?.range ?? 'y');
-      if (objVar === subj) objVar = `${objVar}2`;
-      return { id, kind: 'object', predicate: item.predicate, args: [v(subj), v(objVar)] };
+      const subj = d.forClass(p?.domain);
+      const obj = d.forClass(p?.range ?? 'y', new Set([subj]));
+      return { id, kind: 'object', predicate: item.predicate, args: [v(subj), v(obj)] };
     }
     case 'data': {
       const p = vocab.dataProps.find((x) => x.name === item.predicate);
-      const subj = varForClass(p?.domain);
-      return {
-        id,
-        kind: 'data',
-        predicate: item.predicate,
-        args: [v(subj), v(varForProperty(item.predicate, subj))],
-      };
+      const subj = d.forClass(p?.domain);
+      const value = unique(varForProperty(item.predicate, subj), d.taken);
+      return { id, kind: 'data', predicate: item.predicate, args: [v(subj), v(value)] };
     }
     case 'builtin': {
       const def = findBuiltin(item.predicate);

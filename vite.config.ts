@@ -6,6 +6,7 @@ export default defineConfig({
   base: './',
   plugins: [preact()],
   test: {
+    include: ['tests/**/*.test.ts'],
     environment: 'happy-dom',
   },
 });
