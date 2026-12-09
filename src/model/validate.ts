@@ -138,6 +138,30 @@ function varTypes(rule: Rule, vocab: Vocabulary): Map<string, string> {
   return types;
 }
 
+/**
+ * I05: a built-in written above the atoms that give its values. This is fine, and students often
+ * expect an error here, so say why it is fine.
+ */
+function explainEarlyBuiltins(rule: Rule): Message[] {
+  const out: Message[] = [];
+  rule.body.forEach((b, pos) => {
+    if (b.kind !== 'builtin') return;
+    const def = findBuiltin(b.predicate);
+    const inputs = b.args.filter((a, i) => a.kind === 'var' && !(def?.resultFirst === true && i === 0));
+    const names = [...new Set(inputs.map((a) => (a.kind === 'var' ? a.name : '')))];
+    const later = names.flatMap((n) => {
+      const binders = rule.body.filter((a) => a.kind !== 'builtin' && a.args.some((x) => x.kind === 'var' && x.name === n));
+      const firstPos = binders.length ? rule.body.indexOf(binders[0]) : -1;
+      return firstPos > pos ? [{ n, by: binders[0].predicate }] : [];
+    });
+    if (later.length === 0) return;
+    const vars = later.map((l) => `?${l.n}`).join(' and ');
+    const by = [...new Set(later.map((l) => l.by))].join(' and ');
+    out.push(msg('I05', 'info', `Order is fine: ${vars} come${later.length === 1 ? 's' : ''} from ${by}, further down.`, 'SWRL checks all IF conditions together, so a built-in may be written before the atoms that give its values. Protégé also runs built-ins after the other atoms. Many people still write built-ins last, because it is easier to read.', 'result-first-convention', b.id));
+  });
+  return out;
+}
+
 function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
   const out: Message[] = [];
   const fromAtoms = new Set<string>();
@@ -177,6 +201,8 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
     const first = b.args[0];
     if (def?.resultFirst && first?.kind === 'var') bound.add(first.name);
   });
+
+  out.push(...explainEarlyBuiltins(rule));
 
   // Variables in THEN must get a value in IF (SWRL cannot create new individuals).
   const allBound = new Set([...bound, ...boundBy.keys()]);

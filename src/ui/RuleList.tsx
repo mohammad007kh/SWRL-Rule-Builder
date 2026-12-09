@@ -41,13 +41,13 @@ export function RuleList({ rules, selectedId, messages, dispatch }: RuleListProp
         >
           Delete
         </button>
-        <span class="muted small">List order is only for display: it does not change what the rules infer. Note: Protégé (SWRLAPI) also runs rules switched off.</span>
+        <span class="muted small">Moving rules only changes this list, not the results.</span>
       </div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th scope="col">On</th>
+              <th scope="col" title="Off: the rule is marked disabled in the Java code and in Protégé. Note that SWRLAPI's infer() still runs it; to really stop a rule, delete it.">On</th>
               <th scope="col">Name</th>
               <th scope="col">Rule</th>
               <th scope="col">Comment</th>

@@ -135,3 +135,26 @@ describe('validation', () => {
     expect(sev.indexOf('info')).toBeGreaterThan(sev.lastIndexOf('error'));
   });
 });
+
+describe('I05: built-in written before the atoms that give its values', () => {
+  it('explains that the order is fine when multiply comes first', async () => {
+    const { exampleRules } = await import('../src/model/ruleOps');
+    const { validateRule } = await import('../src/model/validate');
+    const { SAMPLE_VOCABULARY } = await import('../src/model/sample');
+    const fine = exampleRules()[1];
+    const moved = { ...fine, body: [fine.body[5], ...fine.body.slice(0, 5)] };
+    const msgs = validateRule(moved, [moved], SAMPLE_VOCABULARY);
+    const i05 = msgs.find((m) => m.code === 'I05');
+    expect(i05?.severity).toBe('info');
+    expect(i05?.text).toBe('Order is fine: ?d and ?r come from daysLate and finePerDay, further down.');
+    expect(msgs.some((m) => m.severity === 'error')).toBe(false);
+  });
+
+  it('says nothing for the usual order', async () => {
+    const { exampleRules } = await import('../src/model/ruleOps');
+    const { validateRule } = await import('../src/model/validate');
+    const { SAMPLE_VOCABULARY } = await import('../src/model/sample');
+    const rules = exampleRules();
+    expect(rules.flatMap((r) => validateRule(r, rules, SAMPLE_VOCABULARY)).some((m) => m.code === 'I05')).toBe(false);
+  });
+});

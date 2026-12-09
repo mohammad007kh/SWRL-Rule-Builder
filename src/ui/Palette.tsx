@@ -130,7 +130,7 @@ export function Palette({ vocab, onAdd, onCollapse }: PaletteProps) {
         const entries = g.entries.filter((e) => !q || e.label.toLowerCase().includes(q));
         if (entries.length === 0) return null;
         return (
-          <details key={g.title} open={!g.title.startsWith('Built-ins') || !!q}>
+          <details key={g.title} open={!g.title.startsWith('Built-ins') || g.title === 'Built-ins: Comparison' || !!q}>
             <summary>
               {g.title} <span class="count">{entries.length}</span>
             </summary>

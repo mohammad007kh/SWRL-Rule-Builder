@@ -165,6 +165,7 @@ a { color: var(--accent); }
 .palette { padding: 0.6rem; background: var(--panel); min-height: 100%; }
 .search { width: 100%; }
 .hint { color: var(--muted); font-size: 12px; margin: 0.4rem 0; }
+.all-at-once { font-weight: 700; font-size: 0.78rem; color: var(--ok); background: var(--ok-bg); border-radius: 999px; padding: 0.1rem 0.55rem; cursor: help; }
 .palette details { margin-top: 0.4rem; }
 .palette summary { cursor: pointer; font-weight: 600; padding: 0.2rem 0; }
 .count { color: var(--muted); font-weight: normal; font-size: 12px; }

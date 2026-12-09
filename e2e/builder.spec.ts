@@ -29,7 +29,6 @@ test('build a rule by dragging, then copy valid SWRL and Java', async ({ page })
   await page.getByLabel('Name').fill('R3_LongBook');
   await dragTo(page, 'Book', 'body');
   await dragTo(page, 'hasPages', 'body');
-  await page.locator('summary', { hasText: 'Built-ins: Comparison' }).click();
   await dragTo(page, 'swrlb:greaterThan', 'body');
   await dragTo(page, 'LongBook', 'head');
 
@@ -130,4 +129,13 @@ test('diagram shows IF and THEN as separate numbered pictures, linked to the car
   await expect(page.locator('.zone.body .card').first().locator('.num')).toHaveText('1');
   await page.locator('.zone.body .card').first().hover();
   await expect(page.locator('.sline.hl')).toContainText('?m is a Member');
+});
+
+test('moving a built-in to the top explains that the order is fine', async ({ page }) => {
+  await page.locator('.link.name', { hasText: 'R2_LateFine' }).click();
+  const mult = page.locator('.zone.body .card', { hasText: 'swrlb:multiply' });
+  for (let i = 0; i < 5; i++) await mult.getByRole('button', { name: 'Move up' }).click();
+  await expect(page.locator('.zone.body .card').first()).toContainText('swrlb:multiply');
+  await expect(page.locator('.zone.body .card').first()).toContainText('Order is fine');
+  await expect(page.locator('.status')).toHaveText('✓ Rule is valid');
 });

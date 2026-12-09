@@ -79,7 +79,16 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
           <button type="button" class="zone-title" aria-pressed={active} onClick={() => dispatch({ type: 'setZone', zone })} title="Palette clicks add here">
             {title}
           </button>
-          <span class="muted">{help}</span>
+          {zone === 'body' ? (
+            <span
+              class="all-at-once"
+              title="SWRL checks all IF conditions together. The numbers and the ↑ ↓ buttons only change how the rule is written, never what it means."
+            >
+              ✓ all checked at once · order does not matter
+            </span>
+          ) : (
+            <span class="muted">{help}</span>
+          )}
         </header>
         <ol
           class="cards"
