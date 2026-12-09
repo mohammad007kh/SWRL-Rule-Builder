@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { findBuiltin } from '../model/builtins';
 import type { Arg, Atom, Datatype, Vocabulary } from '../model/types';
 import { DATATYPES } from '../model/types';
 import { varHue } from './drag';
+import { matches, NARROW } from './media';
 
 interface SlotPickerProps {
   atom: Atom;
@@ -76,23 +77,39 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
     return vocab.individuals.filter((i) => i.types.some((t) => ok.has(t))).map((i) => i.name);
   }, [takesInd, showAll, cls, vocab]);
 
+  // Wider screens: a popover under the slot. If it would leave the screen, align it to the other edge.
+  const [flip, setFlip] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || matches(NARROW)) return;
+    const r = el.getBoundingClientRect();
+    setFlip(r.right > window.innerWidth - 4 || r.left < 4);
+  }, []);
+
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('button, input')?.focus();
-    const onDoc = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    // On phones the picker is a bottom sheet: focus the sheet, not a text field, so the keyboard does not pop up.
+    if (matches(NARROW)) ref.current?.focus();
+    else ref.current?.querySelector<HTMLElement>('button, input')?.focus();
+    const onDoc = (e: PointerEvent): void => {
+      if (ref.current && !ref.current.contains(e.target as Node)) closeRef.current();
     };
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, [onClose]);
+    document.addEventListener('pointerdown', onDoc);
+    return () => document.removeEventListener('pointerdown', onDoc);
+  }, []);
 
   const varName = newVar.replace(/^\?/, '').trim();
   const varOk = VAR_RE.test(varName);
   const valueOk = value.trim() !== '' || datatype === 'xsd:string';
 
   return (
+    <>
+    <div class="picker-backdrop" aria-hidden="true" />
     <div
-      class="picker"
+      class={`picker ${flip ? 'flip' : ''}`}
       ref={ref}
+      tabIndex={-1}
       role="dialog"
       aria-label={`Choose value ${index + 1}`}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
@@ -163,5 +180,6 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
         <button type="button" onClick={onClose}>Close</button>
       </div>
     </div>
+    </>
   );
 }

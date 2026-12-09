@@ -5,10 +5,14 @@ import { exampleRules } from '../model/ruleOps';
 import { SAMPLE_VOCABULARY } from '../model/sample';
 import type { Vocabulary } from '../model/types';
 import type { Action, Theme } from '../state/store';
+import { Menu, type MenuItem } from './Menu';
+import { T } from './text';
 
 interface HeaderProps {
   vocab: Vocabulary;
   theme: Theme;
+  /** Phones: a short header; the file and theme actions move into a "⋯" menu. */
+  compact: boolean;
   dispatch: (a: Action) => void;
   onHelp: () => void;
   onNotice: (text: string, kind: 'ok' | 'error') => void;
@@ -47,7 +51,7 @@ export function loadNotice(fileName: string, v: Vocabulary, imported: number, sk
   return `Loaded ${fileName} (${v.format}): ${names}${rules}${skippedText}${writeBack}`;
 }
 
-export function Header({ vocab, theme, dispatch, onHelp, onNotice, confirmReplace }: HeaderProps) {
+export function Header({ vocab, theme, compact, dispatch, onHelp, onNotice, confirmReplace }: HeaderProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -80,9 +84,24 @@ export function Header({ vocab, theme, dispatch, onHelp, onNotice, confirmReplac
   };
 
   const nextTheme: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' };
+  const openFile = (): void => fileRef.current?.click();
+  const useSample = (): void => {
+    if (!confirmReplace()) return;
+    dispatch({ type: 'loadOntology', vocab: SAMPLE_VOCABULARY, rules: exampleRules() });
+    onNotice('Sample library ontology and its example rules restored.', 'ok');
+  };
+  const downloadSample = (): void => download('library.owl', sampleRdfXml());
+  const cycleTheme = (): void => dispatch({ type: 'setTheme', theme: nextTheme[theme] });
+
+  const menuItems: MenuItem[] = [
+    { id: 'load', label: busy ? T.header.reading : T.header.load, onSelect: openFile, disabled: busy },
+    ...(vocab.source === 'file' ? [{ id: 'sample', label: T.header.useSample, onSelect: useSample }] : []),
+    { id: 'download', label: T.header.downloadSample, onSelect: downloadSample },
+    { id: 'theme', label: T.header.theme[theme], onSelect: cycleTheme },
+  ];
 
   return (
-    <header class="topbar">
+    <header class={`topbar ${compact ? 'compact' : ''}`}>
       <div class="brand">
         <span class="logo" aria-hidden="true">⟹</span>
         <div>
@@ -101,29 +120,30 @@ export function Header({ vocab, theme, dispatch, onHelp, onNotice, confirmReplac
           id="owl-file"
           onChange={(e) => onFile((e.target as HTMLInputElement).files?.[0])}
         />
-        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? 'Reading…' : 'Load .owl file'}
-        </button>
-        {vocab.source === 'file' && (
-          <button
-            type="button"
-            title="Use the sample library ontology and its example rules again (replaces the current rules)"
-            onClick={() => {
-              if (!confirmReplace()) return;
-              dispatch({ type: 'loadOntology', vocab: SAMPLE_VOCABULARY, rules: exampleRules() });
-              onNotice('Sample library ontology and its example rules restored.', 'ok');
-            }}
-          >
-            Use sample
-          </button>
+        {compact ? (
+          <>
+            <button type="button" onClick={onHelp}>{T.header.help}</button>
+            <Menu label={T.header.more} items={menuItems} class="header-more" />
+          </>
+        ) : (
+          <>
+            <button type="button" disabled={busy} onClick={openFile}>
+              {busy ? T.header.reading : T.header.load}
+            </button>
+            {vocab.source === 'file' && (
+              <button type="button" title="Use the sample library ontology and its example rules again (replaces the current rules)" onClick={useSample}>
+                {T.header.useSample}
+              </button>
+            )}
+            <button type="button" title="Open this file in Protégé, then paste your rules into SWRLTab" onClick={downloadSample}>
+              {T.header.downloadSample}
+            </button>
+            <button type="button" onClick={onHelp}>{T.header.help}</button>
+            <button type="button" aria-label={`Theme: ${theme}. Change theme`} onClick={cycleTheme}>
+              {theme === 'dark' ? '☾ Dark' : theme === 'light' ? '☀ Light' : '◐ System'}
+            </button>
+          </>
         )}
-        <button type="button" title="Open this file in Protégé, then paste your rules into SWRLTab" onClick={() => download('library.owl', sampleRdfXml())}>
-          Download sample .owl
-        </button>
-        <button type="button" onClick={onHelp}>Help</button>
-        <button type="button" aria-label={`Theme: ${theme}. Change theme`} onClick={() => dispatch({ type: 'setTheme', theme: nextTheme[theme] })}>
-          {theme === 'dark' ? '☾ Dark' : theme === 'light' ? '☀ Light' : '◐ System'}
-        </button>
       </div>
     </header>
   );

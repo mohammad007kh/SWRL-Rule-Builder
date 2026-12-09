@@ -1,10 +1,16 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import { buildRuleGraph, type GraphEdge, type GraphNode, type PatternGraph } from '../model/ruleGraph';
 import { ruleSentence, type SentenceLine } from '../model/ruleSentence';
 import type { Rule } from '../model/types';
 import type { Message, Severity } from '../model/validate';
 import { varHue } from './drag';
+import { matches, NARROW } from './media';
 import { usePref } from './prefs';
+import { ScrollFade } from './ScrollFade';
+import { T } from './text';
+
+/** "Fit" never shrinks the picture below this; smaller text is hard to read on a phone. */
+const MIN_SCALE = 0.85;
 
 interface RuleDiagramProps {
   rule: Rule;
@@ -213,15 +219,21 @@ interface PictureProps extends Hover {
   part: Part;
   sevOf: Map<string, Severity>;
   label: string;
+  /** true: shrink to the panel width (down to MIN_SCALE); false: natural size, scroll sideways. */
+  fit: boolean;
 }
 
-function Picture({ graph, part, sevOf, hoverAtom, onHover, label }: PictureProps) {
+function Picture({ graph, part, sevOf, hoverAtom, onHover, label, fit }: PictureProps) {
   if (graph.nodes.length === 0) return <p class="muted small">Nothing here yet.</p>;
   const { routed, padL, padR } = routeEdges(graph);
   const w = graph.width + padL + padR;
   return (
-    <div class="graph-wrap">
-      <svg class="graph" width={w} height={graph.height} viewBox={`${-padL} 0 ${w} ${graph.height}`} role="img" aria-label={label}>
+    <ScrollFade class="graph-wrap">
+      <svg
+        class={`graph ${fit ? 'fit' : 'full'}`}
+        style={fit ? { minWidth: `${Math.round(w * MIN_SCALE)}px` } : undefined}
+        width={w}
+        height={graph.height} viewBox={`${-padL} 0 ${w} ${graph.height}`} role="img" aria-label={label}>
         <defs>
           {(['if', 'then', 'calc', 'error'] as const).map((m) => (
             <marker key={m} id={`arrow-${part}-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -236,7 +248,7 @@ function Picture({ graph, part, sevOf, hoverAtom, onHover, label }: PictureProps
           <Node key={n.id} n={n} part={part} sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} />
         ))}
       </svg>
-    </div>
+    </ScrollFade>
   );
 }
 
@@ -272,16 +284,23 @@ export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramP
   const headVars = [...new Set(rule.head.flatMap((a) => a.args).flatMap((x) => (x.kind === 'var' ? [`?${x.name}`] : [])))];
   const ifWords = sentence.ifPart.map((l) => l.text).join(', ');
   const thenWords = sentence.thenPart.map((l) => l.text).join(', ');
+  // Phones start at 100% (readable, scroll sideways); wider screens start at Fit.
+  const [fit, setFit] = useState(() => !matches(NARROW));
 
   return (
     <div class="diagram">
+      <div class="zoom row" role="group" aria-label={T.diagram.zoom}>
+        <span class="muted small">{T.diagram.zoom}:</span>
+        <button type="button" class="mini" aria-pressed={fit} onClick={() => setFit(true)}>{T.diagram.fit}</button>
+        <button type="button" class="mini" aria-pressed={!fit} onClick={() => setFit(false)}>{T.diagram.full}</button>
+      </div>
       <section class="dpart if" aria-label="IF part">
         <header>
           <span class="skey if">IF</span>
           <span class="dtitle">the data has this pattern. <b>All</b> must be true, in any order.</span>
         </header>
         <Lines lines={sentence.ifPart} part="if" hoverAtom={hoverAtom} onHover={onHover} />
-        <Picture graph={graph.ifPart} part="if" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`IF picture: ${ifWords}`} />
+        <Picture graph={graph.ifPart} part="if" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`IF picture: ${ifWords}`} fit={fit} />
       </section>
 
       <div class="dthen-arrow" aria-hidden="true">⇓</div>
@@ -294,7 +313,7 @@ export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramP
           </span>
         </header>
         <Lines lines={sentence.thenPart} part="then" hoverAtom={hoverAtom} onHover={onHover} />
-        <Picture graph={graph.thenPart} part="then" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`THEN picture: ${thenWords}`} />
+        <Picture graph={graph.thenPart} part="then" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`THEN picture: ${thenWords}`} fit={fit} />
       </section>
 
       <Legend />

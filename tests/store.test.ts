@@ -44,3 +44,22 @@ describe('loadOntology', () => {
     expect(s.rules).toBe(start.rules);
   });
 });
+
+describe('addItem with an id, and removeAtom (Undo)', () => {
+  it('uses the given id for the new atom, then removes exactly that atom', () => {
+    const s0 = initialState();
+    const rule = s0.rules[0];
+    const s1 = reducer(s0, { type: 'addItem', item: { kind: 'class', predicate: 'Adult' }, zone: 'head', id: 'a-test' });
+    const added = s1.rules[0].head.find((a) => a.id === 'a-test');
+    expect(added?.predicate).toBe('Adult');
+    expect(s1.activeZone).toBe('head');
+    const s2 = reducer(s1, { type: 'removeAtom', atomId: 'a-test' });
+    expect(s2.rules[0].head).toEqual(rule.head);
+    expect(s2.rules[0].body).toEqual(rule.body);
+  });
+
+  it('removeAtom with an unknown id changes nothing', () => {
+    const s0 = initialState();
+    expect(reducer(s0, { type: 'removeAtom', atomId: 'nope' })).toBe(s0);
+  });
+});

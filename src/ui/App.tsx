@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { exampleRules } from '../model/ruleOps';
+import { exampleRules, newId } from '../model/ruleOps';
 import type { Atom, PaletteItem, Rule } from '../model/types';
 import { type Message, validateRule } from '../model/validate';
 import { clearSaved, loadState, reducer, saveState } from '../state/store';
@@ -9,26 +9,30 @@ import { OutputPanel } from './OutputPanel';
 import { Palette } from './Palette';
 import { RuleEditor } from './RuleEditor';
 import { RuleList, type SaveStatus } from './RuleList';
+import { MID, NARROW, useMedia, WIDE } from './media';
+import { reducedMotion } from './motion';
+import { T } from './text';
 
 type Panel = 'palette' | 'editor' | 'output';
 interface Notice {
   readonly text: string;
   readonly kind: 'ok' | 'error';
 }
+interface Toast {
+  readonly text: string;
+  readonly atomId: string;
+}
 
-const WIDE = '(min-width: 1101px)';
+const TOAST_MS = 6000;
+const FLASH_MS = 1200;
 
-/** True when all three columns fit side by side; below that the panels are tabs. */
-function useWide(): boolean {
-  const [wide, setWide] = useState(() => typeof window === 'undefined' || !window.matchMedia || window.matchMedia(WIDE).matches);
-  useEffect(() => {
-    if (!window.matchMedia) return;
-    const mq = window.matchMedia(WIDE);
-    const on = (): void => setWide(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return wide;
+/** Scrolls the new card into view and flashes it, so a tap in the palette has a visible result. */
+function showCard(atomId: string): void {
+  const el = document.querySelector<HTMLElement>(`[data-atom-id="${atomId}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), FLASH_MS);
 }
 
 export function App() {
@@ -46,10 +50,20 @@ export function App() {
       return { palette: false, output: false };
     }
   });
-  const wide = useWide();
-  const hidePalette = wide && collapsed.palette;
+  const wide = useMedia(WIDE);
+  const mid = useMedia(MID);
+  const narrow = useMedia(NARROW);
+  // 1024-1100 px: the palette starts as a rail so the editor and the output both fit. Not remembered.
+  const [midPalette, setMidPalette] = useState(false);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const hidePalette = wide && (mid ? !midPalette : collapsed.palette);
   const hideOutput = wide && collapsed.output;
   const toggle = (side: 'palette' | 'output'): void => {
+    if (side === 'palette' && mid) {
+      setMidPalette(!midPalette);
+      return;
+    }
     const next = { ...collapsed, [side]: !collapsed[side] };
     setCollapsed(next);
     try {
@@ -96,34 +110,55 @@ export function App() {
     return map;
   }, [state.rules, state.vocab]);
 
-  const onAdd = (item: PaletteItem): void => {
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // After the editor shows the new card (the panel may have just switched), bring it into view.
+  useEffect(() => {
+    if (!flashId) return;
+    const frame = requestAnimationFrame(() => showCard(flashId));
+    setFlashId(null);
+    return () => cancelAnimationFrame(frame);
+  }, [flashId]);
+
+  const onAdd = (item: PaletteItem, label: string): void => {
     if (!rule) {
       dispatch({ type: 'newRule' });
     }
-    dispatch({ type: 'addItem', item });
+    const id = newId('a');
+    const zone = rule ? state.activeZone : 'body';
+    dispatch({ type: 'addItem', item, id });
     setPanel('editor');
+    setFlashId(id);
+    setToast({ text: T.toast.added(label, zone), atomId: id });
   };
 
-  const panels: [Panel, string][] = [
-    ['palette', 'Palette'],
-    ['editor', 'Rules'],
-    ['output', 'Output'],
+  // On tablets the palette column is visible next to the rules, so its tab would do nothing.
+  const panels: [Panel, string, string][] = [
+    ['palette', T.panels.palette, '▦'],
+    ['editor', T.panels.editor, '⟹'],
+    ['output', T.panels.output, '◇'],
   ];
+  const shownPanels = narrow ? panels : panels.filter(([id]) => id !== 'palette');
 
   return (
     <div class="app" data-panel={panel}>
       <a class="skip" href="#editor">Skip to the rule editor</a>
-      <Header vocab={state.vocab} theme={state.theme} dispatch={dispatch} onHelp={() => setHelp(true)} onNotice={(text, kind) => setNotice({ text, kind })} confirmReplace={() => confirmReplace(state.rules)} />
+      <Header vocab={state.vocab} theme={state.theme} compact={narrow} dispatch={dispatch} onHelp={() => setHelp(true)} onNotice={(text, kind) => setNotice({ text, kind })} confirmReplace={() => confirmReplace(state.rules)} />
       {notice && (
         <div class={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
           <span>{notice.text}</span>
           <button type="button" class="mini" aria-label="Close message" onClick={() => setNotice(null)}>✕</button>
         </div>
       )}
-      <nav class="panel-tabs" aria-label="Panels">
-        {panels.map(([id, label]) => (
+      <nav class="panel-tabs" aria-label={T.panels.nav}>
+        {shownPanels.map(([id, label, icon]) => (
           <button key={id} type="button" aria-pressed={panel === id} class={panel === id ? 'on' : ''} onClick={() => setPanel(id)}>
-            {label}
+            <span class="tab-icon" aria-hidden="true">{icon}</span>
+            <span>{label}</span>
           </button>
         ))}
       </nav>
@@ -135,13 +170,15 @@ export function App() {
               <span class="rail-label">Palette</span>
             </button>
           ) : (
-            <Palette vocab={state.vocab} onAdd={onAdd} onCollapse={() => toggle('palette')} />
+            <Palette vocab={state.vocab} onAdd={onAdd} onCollapse={wide ? () => toggle('palette') : undefined} tapZone={narrow ? (rule ? state.activeZone : 'body') : undefined} />
           )}
         </div>
         <div class="col col-center" id="editor">
-          <RuleList rules={state.rules} selectedId={state.selectedId} messages={messages} saveStatus={saveStatus} dispatch={dispatch} />
+          <RuleList rules={state.rules} selectedId={state.selectedId} messages={messages} saveStatus={saveStatus} compact={narrow} dispatch={dispatch} />
           {rule ? (
-            <RuleEditor rule={rule} vocab={state.vocab} messages={messages.get(rule.id) ?? []} activeZone={state.activeZone} hoverAtom={hoverAtom} onHover={setHoverAtom} dispatch={dispatch} />
+            <RuleEditor rule={rule} vocab={state.vocab} messages={messages.get(rule.id) ?? []} activeZone={state.activeZone} hoverAtom={hoverAtom} onHover={setHoverAtom} compact={narrow}
+              onAddFromPalette={narrow ? (zone) => { dispatch({ type: 'setZone', zone }); setPanel('palette'); } : undefined}
+              dispatch={dispatch} />
           ) : (
             <p class="muted pad">No rule selected. Click + New to start.</p>
           )}
@@ -153,10 +190,26 @@ export function App() {
               <span class="rail-label">Diagram · Code</span>
             </button>
           ) : (
-            <OutputPanel rule={rule} rules={state.rules} vocab={state.vocab} messages={messages} hoverAtom={hoverAtom} onHover={setHoverAtom} onCollapse={() => toggle('output')} />
+            <OutputPanel rule={rule} rules={state.rules} vocab={state.vocab} messages={messages} hoverAtom={hoverAtom} onHover={setHoverAtom} onCollapse={wide ? () => toggle('output') : undefined} />
           )}
         </div>
       </main>
+      {toast && (
+        <div class="toast" role="status">
+          <span>{toast.text}</span>
+          <button
+            type="button"
+            class="toast-undo"
+            onClick={() => {
+              dispatch({ type: 'removeAtom', atomId: toast.atomId });
+              setToast(null);
+            }}
+          >
+            {T.toast.undo}
+          </button>
+          <button type="button" class="mini" aria-label={T.toast.close} onClick={() => setToast(null)}>✕</button>
+        </div>
+      )}
       {help && (
         <Help
           onClose={() => setHelp(false)}

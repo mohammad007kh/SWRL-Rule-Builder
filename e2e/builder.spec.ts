@@ -103,9 +103,9 @@ test('a Turtle file gives a clear message', async ({ page }) => {
 test('narrow screen shows panels as tabs', async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 900 });
   await expect(page.locator('.palette')).toBeHidden();
-  await page.getByRole('button', { name: 'Palette' }).click();
+  await page.getByRole('button', { name: 'Palette', exact: true }).click();
   await expect(page.locator('.palette')).toBeVisible();
-  await page.getByRole('button', { name: 'Output' }).click();
+  await page.getByRole('button', { name: 'Output', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Protégé' })).toBeVisible();
 });
 
@@ -207,4 +207,65 @@ test('loading an OWL/XML file imports its SWRL rule', async ({ page }) => {
   await page.getByRole('button', { name: 'Use sample' }).click();
   await expect(rows.first()).toContainText('R1_AdultMember');
   expect(question).toContain('This replaces your 1 rule(s)');
+});
+
+test('Help opens at the top, with its heading focused', async ({ page }) => {
+  await page.getByRole('button', { name: 'Help', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeFocused();
+  await expect(page.locator('dialog.help')).toHaveJSProperty('scrollTop', 0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.help')).toHaveCount(0);
+});
+
+test.describe('phone (390 x 844, touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the panel tabs are a bar at the bottom of the screen', async ({ page }) => {
+    const bar = page.getByRole('navigation', { name: 'Panels' });
+    await expect(bar).toBeVisible();
+    const box = await bar.boundingBox();
+    expect(box && Math.round(box.y + box.height)).toBe(844);
+    await expect(bar.getByRole('button')).toHaveCount(3);
+    // Touch: no HTML5 dragging, so scrolling over cards never starts a drag.
+    await expect(page.locator('.zone.body .card').first()).toHaveAttribute('draggable', 'false');
+  });
+
+  test('the slot picker stays inside the screen', async ({ page }) => {
+    await page.locator('.zone.body .slot').first().click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet).toBeVisible();
+    // The bottom sheet slides in; measure once it has settled.
+    await expect.poll(async () => {
+      const b = await sheet.boundingBox();
+      return b ? Math.round(b.y + b.height) : -1;
+    }).toBe(844);
+    const box = await sheet.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  });
+
+  test('the ⋯ menu of a card deletes it', async ({ page }) => {
+    const cards = page.locator('.zone.body .card');
+    const before = await cards.count();
+    await cards.first().getByRole('button', { name: /^Actions for/ }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
+    await menu.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(cards).toHaveCount(before - 1);
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  test('+ Add opens the palette; a tap adds the item, shows it, and can be undone', async ({ page }) => {
+    await page.getByRole('button', { name: 'Add an item to THEN from the palette' }).click();
+    await expect(page.locator('.palette')).toBeVisible();
+    await expect(page.locator('.palette .hint').first()).toHaveText('Tap an item to add it to THEN.');
+    const before = await page.locator('.zone.head .card').count();
+    await page.locator('.pitem', { hasText: 'Adult' }).first().click();
+    await expect(page.getByRole('status').filter({ hasText: 'Added Adult to THEN' })).toBeVisible();
+    const added = page.locator('.zone.head .card').last();
+    await expect(added).toContainText('Adult');
+    await expect(added).toBeInViewport();
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('.zone.head .card')).toHaveCount(before);
+  });
 });

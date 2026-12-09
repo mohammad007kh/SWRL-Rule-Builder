@@ -8,6 +8,7 @@ import { AtomCard, type CardActions } from './AtomCard';
 import { currentDrag, endDrag } from './drag';
 import { useFlip } from './motion';
 import type { Action } from '../state/store';
+import { T } from './text';
 
 interface RuleEditorProps {
   rule: Rule;
@@ -16,6 +17,10 @@ interface RuleEditorProps {
   activeZone: Zone;
   hoverAtom: string | null;
   onHover: (atomId: string | null) => void;
+  /** Phones: card tools in a menu. */
+  compact: boolean;
+  /** Phones: "+ Add" in a zone opens the palette for that zone. */
+  onAddFromPalette?: (zone: Zone) => void;
   dispatch: (a: Action) => void;
 }
 
@@ -29,7 +34,7 @@ function dropIndex(list: HTMLElement, clientY: number): number {
   return i < 0 ? cards.length : i;
 }
 
-export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHover, dispatch }: RuleEditorProps) {
+export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHover, compact, onAddFromPalette, dispatch }: RuleEditorProps) {
   const zonesRef = useFlip<HTMLDivElement>(rule);
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ zone: Zone; index: number } | null>(null);
@@ -89,6 +94,11 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
           ) : (
             <span class="muted">{help}</span>
           )}
+          {onAddFromPalette && (
+            <button type="button" class="zone-add" aria-label={T.zone.addLabel(zone)} onClick={() => onAddFromPalette(zone)}>
+              {T.zone.add}
+            </button>
+          )}
         </header>
         <ol
           class="cards"
@@ -116,12 +126,15 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
               messages={messages.filter((m) => m.atomId === atom.id)}
               openSlot={openSlot}
               highlighted={hoverAtom === atom.id}
+              compact={compact}
               actions={actions}
             />,
             i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">AND</li> : null,
           ])}
           {dropAt?.zone === zone && dropAt.index === list.length && <li class="drop-mark" aria-hidden="true" />}
-          {list.length === 0 && <li class="empty-zone">Drop atoms here{active ? ', or click items in the palette' : ''}.</li>}
+          {list.length === 0 && (
+            <li class="empty-zone">{onAddFromPalette ? T.zone.empty : `Drop atoms here${active ? ', or click items in the palette' : ''}.`}</li>
+          )}
         </ol>
       </section>
     );

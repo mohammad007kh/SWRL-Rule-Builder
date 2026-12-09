@@ -4,7 +4,10 @@ import { ruleText } from '../model/swrlText';
 import type { Rule, Vocabulary } from '../model/types';
 import { DICTIONARY_BASE, hasErrors, type Message } from '../model/validate';
 import { CopyButton } from './CopyButton';
+import { usePref } from './prefs';
 import { RuleDiagram } from './RuleDiagram';
+import { ScrollFade } from './ScrollFade';
+import { T } from './text';
 
 type Tab = 'diagram' | 'swrl' | 'swrlapi' | 'owlapi' | 'checks';
 
@@ -43,6 +46,7 @@ function Checks({ msgs }: { msgs: readonly Message[] }) {
 export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, onCollapse }: OutputPanelProps) {
   const [tab, setTab] = useState<Tab>('diagram');
   const [scope, setScope] = useState<'one' | 'all'>('all');
+  const [wrap, setWrap] = usePref('wrap-code', false);
   const ruleMsgs = rule ? (messages.get(rule.id) ?? []) : [];
   const valid = rules.filter((r) => !hasErrors(messages.get(r.id) ?? []));
   const skipped = rules.length - valid.length;
@@ -67,7 +71,7 @@ export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, 
 
   return (
     <aside class="output" aria-label="Output">
-      <div class="tabs" role="tablist">
+      <ScrollFade class="tabs" role="tablist">
         {onCollapse && (
           <button type="button" class="collapse-btn" title="Hide this panel" aria-label="Hide the output panel" aria-expanded="true" onClick={onCollapse}>
             »
@@ -78,7 +82,7 @@ export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, 
             {label}
           </button>
         ))}
-      </div>
+      </ScrollFade>
 
       {tab === 'diagram' && (
         <div class="pane fade-in" role="tabpanel" key="diagram">
@@ -118,12 +122,15 @@ export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, 
 
       {(tab === 'swrlapi' || tab === 'owlapi') && (
         <div class="pane fade-in" role="tabpanel">
-          <div class="row">
+          <div class="row code-bar">
             <label class="small">
               <input type="radio" name="scope" checked={scope === 'all'} onChange={() => setScope('all')} /> All rules
             </label>
             <label class="small">
               <input type="radio" name="scope" checked={scope === 'one'} onChange={() => setScope('one')} /> Only this rule
+            </label>
+            <label class="small">
+              <input type="checkbox" checked={wrap} onChange={() => setWrap(!wrap)} /> {T.code.wrap}
             </label>
             <CopyButton text={java} label="Copy code" />
           </div>
@@ -134,7 +141,7 @@ export function OutputPanel({ rule, rules, vocab, messages, hoverAtom, onHover, 
               : 'Plain OWL API. Each rule is built atom by atom, with its name in rdfs:label.'}{' '}
             Change the file name in the code if your ontology file has another name.
           </p>
-          <pre class="code-block java">{java}</pre>
+          <pre class={`code-block java ${wrap ? 'wrap' : ''}`}>{java}</pre>
         </div>
       )}
 

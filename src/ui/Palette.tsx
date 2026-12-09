@@ -1,12 +1,17 @@
 import { useMemo, useState } from 'preact/hooks';
 import { BUILTINS, type BuiltinGroup } from '../model/builtins';
-import type { AtomKind, PaletteItem, Vocabulary } from '../model/types';
+import type { AtomKind, PaletteItem, Vocabulary, Zone } from '../model/types';
 import { endDrag, startDrag } from './drag';
+import { COARSE, useMedia } from './media';
+import { T } from './text';
 
 interface PaletteProps {
   vocab: Vocabulary;
-  onAdd: (item: PaletteItem) => void;
+  /** label: the name shown in the palette, for the "Added … to IF" message. */
+  onAdd: (item: PaletteItem, label: string) => void;
   onCollapse?: () => void;
+  /** Phones: the part a tap adds to, shown in the hint. */
+  tapZone?: Zone;
 }
 
 interface Entry {
@@ -94,7 +99,8 @@ function buildGroups(vocab: Vocabulary): Group[] {
   ];
 }
 
-export function Palette({ vocab, onAdd, onCollapse }: PaletteProps) {
+export function Palette({ vocab, onAdd, onCollapse, tapZone }: PaletteProps) {
+  const coarse = useMedia(COARSE);
   const [query, setQuery] = useState('');
   const groups = useMemo(() => buildGroups(vocab), [vocab]);
   const q = query.trim().toLowerCase();
@@ -125,7 +131,7 @@ export function Palette({ vocab, onAdd, onCollapse }: PaletteProps) {
         value={query}
         onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
       />
-      <p class="hint">Drag an item into IF or THEN, or click it to add it to the selected part.</p>
+      <p class="hint">{tapZone ? T.palette.tapHint(tapZone) : 'Drag an item into IF or THEN, or click it to add it to the selected part.'}</p>
       {groups.map((g) => {
         const entries = g.entries.filter((e) => !q || e.label.toLowerCase().includes(q));
         if (entries.length === 0) return null;
@@ -140,12 +146,12 @@ export function Palette({ vocab, onAdd, onCollapse }: PaletteProps) {
                   <button
                     type="button"
                     class={`pitem kind-${e.item.kind}`}
-                    style={e.depth && !q ? { paddingLeft: `${0.5 + e.depth}rem` } : undefined}
-                    draggable
+                    style={e.depth && !q ? { paddingInlineStart: `${0.5 + e.depth}rem` } : undefined}
+                    draggable={!coarse}
                     title={e.tip}
                     onDragStart={(ev) => startDrag(ev, { type: 'palette', item: e.item })}
                     onDragEnd={endDrag}
-                    onClick={() => onAdd(e.item)}
+                    onClick={() => onAdd(e.item, e.label)}
                   >
                     <span class="tag" aria-hidden="true">{g.tag}</span>
                     <span class="plabel">{e.label}</span>

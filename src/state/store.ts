@@ -1,6 +1,6 @@
 // App state: one reducer, immutable updates, saved in localStorage.
 
-import { addAtom, atomFromItem, cloneRule, emptyRule, exampleRules } from '../model/ruleOps';
+import { addAtom, atomFromItem, cloneRule, emptyRule, exampleRules, findAtom, removeAtom } from '../model/ruleOps';
 import { SAMPLE_VOCABULARY } from '../model/sample';
 import type { PaletteItem, Rule, Vocabulary, Zone } from '../model/types';
 
@@ -21,7 +21,10 @@ export type Action =
   | { type: 'deleteRule'; id: string }
   | { type: 'moveRule'; id: string; delta: -1 | 1 }
   | { type: 'updateRule'; rule: Rule }
-  | { type: 'addItem'; item: PaletteItem; zone?: Zone; index?: number }
+  /** id: optional id for the new atom, so the caller can find it (scroll to it, undo). */
+  | { type: 'addItem'; item: PaletteItem; zone?: Zone; index?: number; id?: string }
+  /** Removes an atom from whichever rule holds it (used by Undo). */
+  | { type: 'removeAtom'; atomId: string }
   | { type: 'setZone'; zone: Zone }
   | { type: 'setVocab'; vocab: Vocabulary }
   /** A new ontology with its rules (from a file, or the sample). See rulesAfterLoad. */
@@ -86,8 +89,13 @@ export function reducer(state: AppState, action: Action): AppState {
       const rule = state.rules.find((r) => r.id === state.selectedId);
       if (!rule) return state;
       const zone = action.zone ?? state.activeZone;
-      const updated = addAtom(rule, zone, atomFromItem(action.item, state.vocab, rule), action.index);
+      const atom = atomFromItem(action.item, state.vocab, rule);
+      const updated = addAtom(rule, zone, action.id ? { ...atom, id: action.id } : atom, action.index);
       return { ...state, rules: replaceRule(state.rules, updated), activeZone: zone };
+    }
+    case 'removeAtom': {
+      const rule = state.rules.find((r) => findAtom(r, action.atomId));
+      return rule ? { ...state, rules: replaceRule(state.rules, removeAtom(rule, action.atomId)) } : state;
     }
     case 'setZone':
       return { ...state, activeZone: action.zone };
