@@ -4,6 +4,9 @@ import type { Arg, Atom, Datatype, Vocabulary } from '../model/types';
 import { DATATYPES } from '../model/types';
 import { varHue } from './drag';
 import { matches, NARROW } from './media';
+import { code } from '../i18n/code';
+import { useI18n } from '../i18n/context';
+import { Rich } from './Rich';
 
 interface SlotPickerProps {
   atom: Atom;
@@ -61,6 +64,7 @@ function defaultDatatype(atom: Atom, vocab: Vocabulary): Datatype {
 const VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: SlotPickerProps) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const current = atom.args[index];
   const takesInd = slotTakesIndividual(atom, index);
@@ -111,14 +115,14 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
       ref={ref}
       tabIndex={-1}
       role="dialog"
-      aria-label={`Choose value ${index + 1}`}
+      aria-label={t.picker.label(index + 1)}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
       <section>
-        <h4>Variable</h4>
+        <h4>{t.picker.variable}</h4>
         <div class="chips">
           {variables.map((v) => (
-            <button key={v} type="button" class="chip var" style={{ '--h': varHue(v) }} onClick={() => onPick({ kind: 'var', name: v })}>
+            <button key={v} type="button" class="chip var" dir="ltr" style={{ '--h': varHue(v) }} onClick={() => onPick({ kind: 'var', name: v })}>
               ?{v}
             </button>
           ))}
@@ -130,25 +134,25 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
             if (varOk) onPick({ kind: 'var', name: varName });
           }}
         >
-          <input aria-label="New variable name" placeholder="new, e.g. b" value={newVar} onInput={(e) => setNewVar((e.target as HTMLInputElement).value)} />
-          <button type="submit" disabled={!varOk}>Use ?{varName || '…'}</button>
+           <input dir="ltr" aria-label={t.picker.newVarLabel} placeholder={t.picker.newVarPlaceholder} value={newVar} onInput={(e) => setNewVar((e.target as HTMLInputElement).value)} />
+          <button type="submit" disabled={!varOk}><Rich text={t.picker.useVar(code(`?${varName || '…'}`))} /></button>
         </form>
       </section>
 
       {takesInd ? (
         <section>
           <h4>
-            Individual{cls && !showAll ? ` (${cls})` : ''}
+            <span>{t.picker.individual}{cls && !showAll ? <> (<bdi dir="ltr">{cls}</bdi>)</> : ''}</span>
             {cls && (
               <label class="small">
-                <input type="checkbox" checked={showAll} onChange={() => setShowAll(!showAll)} /> show all
+                <input type="checkbox" checked={showAll} onChange={() => setShowAll(!showAll)} /> {t.picker.showAll}
               </label>
             )}
           </h4>
           <div class="chips scroll">
-            {individuals.length === 0 && <span class="muted">No individuals of this class.</span>}
+            {individuals.length === 0 && <span class="muted">{t.picker.noIndividuals}</span>}
             {individuals.map((n) => (
-              <button key={n} type="button" class="chip ind" onClick={() => onPick({ kind: 'ind', name: n })}>
+              <button key={n} type="button" class="chip ind" dir="ltr" onClick={() => onPick({ kind: 'ind', name: n })}>
                 {n}
               </button>
             ))}
@@ -156,7 +160,7 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
         </section>
       ) : (
         <section>
-          <h4>Value (typed literal)</h4>
+          <h4>{t.picker.value}</h4>
           <form
             class="row"
             onSubmit={(e) => {
@@ -164,20 +168,20 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
               if (valueOk) onPick({ kind: 'lit', value: value.trim(), datatype });
             }}
           >
-            <input aria-label="Value" placeholder={datatype === 'xsd:date' ? '2026-12-31' : 'e.g. 18'} value={value} onInput={(e) => setValue((e.target as HTMLInputElement).value)} />
-            <select aria-label="Datatype" value={datatype} onChange={(e) => setDatatype((e.target as HTMLSelectElement).value as Datatype)}>
+             <input dir="ltr" aria-label={t.picker.valueLabel} placeholder={datatype === 'xsd:date' ? '2026-12-31' : t.picker.valuePlaceholder} value={value} onInput={(e) => setValue((e.target as HTMLInputElement).value)} />
+            <select dir="ltr" aria-label={t.picker.datatype} value={datatype} onChange={(e) => setDatatype((e.target as HTMLSelectElement).value as Datatype)}>
               {DATATYPES.map((d) => (
                 <option key={d} value={d}>{d}</option>
               ))}
             </select>
-            <button type="submit" disabled={!valueOk}>Use</button>
+            <button type="submit" disabled={!valueOk}>{t.picker.use}</button>
           </form>
         </section>
       )}
 
       <div class="row end">
-        <button type="button" class="link" onClick={() => onPick({ kind: 'empty' })}>Clear slot</button>
-        <button type="button" onClick={onClose}>Close</button>
+        <button type="button" class="link" onClick={() => onPick({ kind: 'empty' })}>{t.picker.clear}</button>
+        <button type="button" onClick={onClose}>{t.picker.close}</button>
       </div>
     </div>
     </>

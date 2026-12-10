@@ -104,9 +104,9 @@ describe('errors', () => {
   it('explains Turtle and broken XML', () => {
     const t = readOwl('@prefix : <http://x#> .', 'a.ttl');
     expect(t.ok).toBe(false);
-    if (!t.ok) expect(t.error).toMatch(/RDF\/XML/);
-    expect(readOwl('<rdf:RDF', 'a.owl').ok).toBe(false);
-    expect(readOwl('<html></html>', 'a.html').ok).toBe(false);
+    if (!t.ok) expect(t.error).toBe('notXml');
+    expect(readOwl('<rdf:RDF', 'a.owl')).toMatchObject({ ok: false, error: 'badXml' });
+    expect(readOwl('<html></html>', 'a.html')).toMatchObject({ ok: false, error: 'notOntology' });
   });
 });
 

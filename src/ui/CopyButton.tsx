@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useI18n } from '../i18n/context';
 
 interface CopyButtonProps {
   text: string;
@@ -26,6 +27,7 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function CopyButton({ text, label, disabled }: CopyButtonProps) {
+  const { t } = useI18n();
   const [state, setState] = useState<'idle' | 'done' | 'fail'>('idle');
   return (
     <button
@@ -37,7 +39,7 @@ export function CopyButton({ text, label, disabled }: CopyButtonProps) {
         setTimeout(() => setState('idle'), 1500);
       }}
     >
-      {state === 'done' ? 'Copied ✓' : state === 'fail' ? 'Copy failed: select and copy by hand' : label}
+      {state === 'done' ? t.copy.copied : state === 'fail' ? t.copy.failed : label}
     </button>
   );
 }

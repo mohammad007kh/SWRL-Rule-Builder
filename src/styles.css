@@ -209,7 +209,9 @@ th, td { text-align: start; padding: 0.25rem 0.5rem; border-top: 1px solid var(-
 th { font-size: 12px; color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: var(--code-bg); }
-tr.selected { background: var(--code-bg); box-shadow: inset 3px 0 0 var(--accent); }
+tr.selected { background: var(--code-bg); }
+tr.selected > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+[dir='rtl'] tr.selected > td:first-child { box-shadow: inset -3px 0 0 var(--accent); }
 .one-line { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 td.code { font-size: 12px; }
 .name { font-weight: 600; white-space: nowrap; }
@@ -228,7 +230,9 @@ td.code { font-size: 12px; }
 .meta input { color: var(--text); font-size: 14px; }
 
 .zones { display: grid; grid-template-columns: 3fr auto 2fr; gap: 0.5rem; align-items: start; }
-.arrow { font-size: 28px; color: var(--muted); align-self: center; }
+.arrow { font-size: 28px; color: var(--muted); align-self: center; line-height: 1; }
+/* The glyph is chosen by direction (→ or ←); stacked zones show ↓ instead of a rotated arrow. */
+.arrow-down { display: none; }
 .zone { border: 2px dashed var(--line); border-radius: var(--radius); background: var(--panel); min-height: 160px; }
 .zone.active { border-color: var(--accent); border-style: solid; }
 .zone-head { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.4rem 0.6rem; flex-wrap: wrap; font-size: 12px; }
@@ -366,7 +370,9 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
   .app[data-panel='palette'] .col-palette { display: block; }
   .app[data-panel='palette'] .col-center { display: none; }
   .zones { grid-template-columns: 1fr; }
-  .arrow { transform: rotate(90deg); justify-self: center; }
+  .arrow { justify-self: center; }
+  .arrow-side { display: none; }
+  .arrow-down { display: inline; }
   .onto { max-width: 80vw; }
 }
 
@@ -383,6 +389,8 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 .rail:hover { color: var(--accent); background: var(--code-bg); }
 .rail-label { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 600; letter-spacing: 0.04em; }
+/* Right-to-left: read the rail label top to bottom, as Persian and Arabic vertical labels usually are. */
+[dir='rtl'] .rail-label { transform: none; }
 
 /* ---------------------------------------------------------- motion */
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -480,12 +488,17 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 .dsection > summary::-webkit-details-marker { display: none; }
 .dsection > summary::before { content: '▸'; display: inline-block; transition: transform 180ms ease; }
 .dsection[open] > summary::before { transform: rotate(90deg); }
+[dir='rtl'] .dsection > summary::before { content: '◂'; }
+[dir='rtl'] .dsection[open] > summary::before { transform: rotate(-90deg); }
 .dsection > summary:hover { color: var(--text); }
 .dsection[open] > :not(summary) { animation: fadeIn 200ms ease; margin-top: 0.35rem; }
 .legend-box { border-top: 1px solid var(--line); padding-top: 0.4rem; }
 
 /* ---------------------------------------------------------- code stays left-to-right in right-to-left pages */
-pre, code, .code-block, .card-main, .slot, .graph-wrap { direction: ltr; unicode-bidi: isolate; text-align: left; }
+pre, code, kbd, .code-block, .card-main, .slot, .graph-wrap, .plabel, .chip, .code-tag { direction: ltr; unicode-bidi: isolate; text-align: start; }
+/* The diagram is never mirrored; only its label is translated. */
+svg.graph { direction: ltr; unicode-bidi: isolate; }
+bdi { unicode-bidi: isolate; }
 
 /* ---------------------------------------------------------- menus ("⋯") */
 .menu-wrap { position: relative; display: inline-flex; }
@@ -497,11 +510,12 @@ pre, code, .code-block, .card-main, .slot, .graph-wrap { direction: ltr; unicode
   font-family: var(--font); animation: fadeIn 140ms ease;
 }
 .menu.up { top: auto; bottom: calc(100% + 4px); }
-.menu [role='menuitem'] { border: none; background: none; text-align: start; padding: 0.45rem 0.6rem; border-radius: 4px; display: flex; gap: 0.5rem; align-items: center; }
-.menu [role='menuitem']:hover:not(:disabled), .menu [role='menuitem']:focus-visible { background: var(--code-bg); outline-offset: -2px; }
+.menu [role^='menuitem'] { border: none; background: none; text-align: start; padding: 0.45rem 0.6rem; border-radius: 4px; display: flex; gap: 0.5rem; align-items: center; }
+.menu [role^='menuitem']:hover:not(:disabled), .menu [role^='menuitem']:focus-visible { background: var(--code-bg); outline-offset: -2px; }
 .menu-icon { width: 1.2em; text-align: center; color: var(--muted); }
 .menu .danger .menu-icon { color: var(--err); }
 .menu-sep { height: 1px; background: var(--line); margin: 0.3rem 0.2rem; }
+.menu-group { font-size: 12px; color: var(--muted); padding: 0.2rem 0.6rem 0; }
 
 /* ---------------------------------------------------------- horizontal scroll hint */
 .fade-box { position: relative; min-width: 0; }
@@ -560,7 +574,9 @@ pre, code, .code-block, .card-main, .slot, .graph-wrap { direction: ltr; unicode
 /* ---------------------------------------------------------- editor column narrow: IF above THEN */
 @container center (max-width: 639px) {
   .zones { grid-template-columns: 1fr; }
-  .arrow { transform: rotate(90deg); justify-self: center; }
+  .arrow { justify-self: center; }
+  .arrow-side { display: none; }
+  .arrow-down { display: inline; }
 }
 
 /* ---------------------------------------------------------- slot picker: stay on screen */
@@ -624,6 +640,23 @@ pre, code, .code-block, .card-main, .slot, .graph-wrap { direction: ltr; unicode
   .card, .pitem { cursor: default; }
   .output { --tabs-h: 48px; }
   .tabs button { min-height: 0; }
-  .menu [role='menuitem'] { min-height: 44px; }
+  .menu [role^='menuitem'] { min-height: 44px; }
   button.link { min-height: 0; }
 }
+
+/* ---------------------------------------------------------- language */
+.lang-pick { display: inline-flex; align-items: center; gap: 0.25rem; }
+.lang-icon { font-size: 14px; }
+.lang-pick select { padding-block: 0.25rem; }
+
+/* Persian and Arabic: own fonts, taller lines, no letter spacing (it breaks joined letters), no tiny text. */
+:root:lang(fa) { --font: 'Vazirmatn Variable', system-ui, 'Segoe UI', Tahoma, sans-serif; }
+:root:lang(ar) { --font: 'Noto Sans Arabic Variable', system-ui, 'Segoe UI', Tahoma, sans-serif; }
+:lang(fa) body, :lang(ar) body { line-height: 1.7; }
+:lang(fa) .and, :lang(ar) .and, :lang(fa) .rail-label, :lang(ar) .rail-label, :lang(fa) .sev, :lang(ar) .sev { letter-spacing: 0; }
+:lang(fa) .small, :lang(ar) .small, :lang(fa) .hint, :lang(ar) .hint, :lang(fa) .count, :lang(ar) .count,
+:lang(fa) .sev, :lang(ar) .sev, :lang(fa) .role, :lang(ar) .role, :lang(fa) .meta label, :lang(ar) .meta label,
+:lang(fa) .zone-head, :lang(ar) .zone-head, :lang(fa) .and, :lang(ar) .and, :lang(fa) .indclass, :lang(ar) .indclass,
+:lang(fa) th, :lang(ar) th, :lang(fa) .card-msgs, :lang(ar) .card-msgs, :lang(fa) .save-state, :lang(ar) .save-state,
+:lang(fa) .all-at-once, :lang(ar) .all-at-once, :lang(fa) .menu-group, :lang(ar) .menu-group { font-size: 13px; }
+:lang(fa) .and, :lang(ar) .and { line-height: 1.3; }

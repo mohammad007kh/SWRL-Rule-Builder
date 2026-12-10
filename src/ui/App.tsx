@@ -11,15 +11,21 @@ import { RuleEditor } from './RuleEditor';
 import { RuleList, type SaveStatus } from './RuleList';
 import { MID, NARROW, useMedia, WIDE } from './media';
 import { reducedMotion } from './motion';
-import { T } from './text';
+import { code, plain } from '../i18n/code';
+import { I18nContext } from '../i18n/context';
+import { applyDocumentLang, detectLang, type I18n, type Lang, makeI18n, saveLang } from '../i18n/i18n';
+import { Rich } from './Rich';
 
 type Panel = 'palette' | 'editor' | 'output';
+/** Notices are rendered in the current language, so they follow a language switch. */
+export type NoticeText = (i: I18n) => string;
 interface Notice {
-  readonly text: string;
+  readonly text: NoticeText;
   readonly kind: 'ok' | 'error';
 }
 interface Toast {
-  readonly text: string;
+  readonly label: string;
+  readonly zone: 'body' | 'head';
   readonly atomId: string;
 }
 
@@ -36,6 +42,14 @@ function showCard(atomId: string): void {
 }
 
 export function App() {
+  const [lang, setLang] = useState<Lang>(detectLang);
+  const i18n = useMemo(() => makeI18n(lang), [lang]);
+  const { t } = i18n;
+  useEffect(() => applyDocumentLang(i18n), [i18n]);
+  const changeLang = (next: Lang): void => {
+    saveLang(next);
+    setLang(next);
+  };
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
   const [help, setHelp] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -133,28 +147,31 @@ export function App() {
     dispatch({ type: 'addItem', item, id });
     setPanel('editor');
     setFlashId(id);
-    setToast({ text: T.toast.added(label, zone), atomId: id });
+    setToast({ label, zone, atomId: id });
   };
 
   // On tablets the palette column is visible next to the rules, so its tab would do nothing.
   const panels: [Panel, string, string][] = [
-    ['palette', T.panels.palette, '▦'],
-    ['editor', T.panels.editor, '⟹'],
-    ['output', T.panels.output, '◇'],
+    ['palette', t.panels.palette, '▦'],
+    ['editor', t.panels.editor, '⟹'],
+    ['output', t.panels.output, '◇'],
   ];
+  const rtl = i18n.dir === 'rtl';
+  const zoneName = (z: 'body' | 'head'): string => (z === 'body' ? t.zone.if : t.zone.then);
   const shownPanels = narrow ? panels : panels.filter(([id]) => id !== 'palette');
 
   return (
+    <I18nContext.Provider value={i18n}>
     <div class="app" data-panel={panel}>
-      <a class="skip" href="#editor">Skip to the rule editor</a>
-      <Header vocab={state.vocab} theme={state.theme} compact={narrow} dispatch={dispatch} onHelp={() => setHelp(true)} onNotice={(text, kind) => setNotice({ text, kind })} confirmReplace={() => confirmReplace(state.rules)} />
+      <a class="skip" href="#editor">{t.app.skip}</a>
+      <Header vocab={state.vocab} theme={state.theme} compact={narrow} lang={lang} onLang={changeLang} dispatch={dispatch} onHelp={() => setHelp(true)} onNotice={(text, kind) => setNotice({ text, kind })} confirmReplace={() => confirmReplace(state.rules, i18n)} />
       {notice && (
         <div class={`notice ${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
-          <span>{notice.text}</span>
-          <button type="button" class="mini" aria-label="Close message" onClick={() => setNotice(null)}>✕</button>
+          <span><Rich text={notice.text(i18n)} /></span>
+          <button type="button" class="mini" aria-label={t.app.closeMessage} onClick={() => setNotice(null)}>✕</button>
         </div>
       )}
-      <nav class="panel-tabs" aria-label={T.panels.nav}>
+      <nav class="panel-tabs" aria-label={t.panels.nav}>
         {shownPanels.map(([id, label, icon]) => (
           <button key={id} type="button" aria-pressed={panel === id} class={panel === id ? 'on' : ''} onClick={() => setPanel(id)}>
             <span class="tab-icon" aria-hidden="true">{icon}</span>
@@ -165,9 +182,9 @@ export function App() {
       <main class={`layout ${hidePalette ? 'no-palette' : ''} ${hideOutput ? 'no-output' : ''}`}>
         <div class="col col-palette">
           {hidePalette ? (
-            <button type="button" class="rail" aria-label="Show the palette" aria-expanded="false" title="Show the palette" onClick={() => toggle('palette')}>
-              <span aria-hidden="true">»</span>
-              <span class="rail-label">Palette</span>
+            <button type="button" class="rail" aria-label={t.panels.showPalette} aria-expanded="false" title={t.panels.showPalette} onClick={() => toggle('palette')}>
+              <span aria-hidden="true">{rtl ? '«' : '»'}</span>
+              <span class="rail-label">{t.panels.palette}</span>
             </button>
           ) : (
             <Palette vocab={state.vocab} onAdd={onAdd} onCollapse={wide ? () => toggle('palette') : undefined} tapZone={narrow ? (rule ? state.activeZone : 'body') : undefined} />
@@ -180,14 +197,14 @@ export function App() {
               onAddFromPalette={narrow ? (zone) => { dispatch({ type: 'setZone', zone }); setPanel('palette'); } : undefined}
               dispatch={dispatch} />
           ) : (
-            <p class="muted pad">No rule selected. Click + New to start.</p>
+            <p class="muted pad"><Rich text={t.app.noRule} /></p>
           )}
         </div>
         <div class="col col-output">
           {hideOutput ? (
-            <button type="button" class="rail" aria-label="Show the output panel" aria-expanded="false" title="Show diagram and code" onClick={() => toggle('output')}>
-              <span aria-hidden="true">«</span>
-              <span class="rail-label">Diagram · Code</span>
+            <button type="button" class="rail" aria-label={t.panels.showOutput} aria-expanded="false" title={t.panels.showOutputTitle} onClick={() => toggle('output')}>
+              <span aria-hidden="true">{rtl ? '»' : '«'}</span>
+              <span class="rail-label">{t.panels.railOutput}</span>
             </button>
           ) : (
             <OutputPanel rule={rule} rules={state.rules} vocab={state.vocab} messages={messages} hoverAtom={hoverAtom} onHover={setHoverAtom} onCollapse={wide ? () => toggle('output') : undefined} />
@@ -196,7 +213,7 @@ export function App() {
       </main>
       {toast && (
         <div class="toast" role="status">
-          <span>{toast.text}</span>
+          <span><Rich text={t.toast.added(code(toast.label), zoneName(toast.zone))} /></span>
           <button
             type="button"
             class="toast-undo"
@@ -205,9 +222,9 @@ export function App() {
               setToast(null);
             }}
           >
-            {T.toast.undo}
+            {t.toast.undo}
           </button>
-          <button type="button" class="mini" aria-label={T.toast.close} onClick={() => setToast(null)}>✕</button>
+          <button type="button" class="mini" aria-label={t.toast.close} onClick={() => setToast(null)}>✕</button>
         </div>
       )}
       {help && (
@@ -217,11 +234,12 @@ export function App() {
             clearSaved();
             dispatch({ type: 'reset' });
             setHelp(false);
-            setNotice({ text: 'Your data in this browser was deleted.', kind: 'ok' });
+            setNotice({ text: (i) => i.t.app.dataDeleted, kind: 'ok' });
           }}
         />
       )}
     </div>
+    </I18nContext.Provider>
   );
 }
 
@@ -232,11 +250,9 @@ function ruleShape(rules: readonly Rule[]): string {
 }
 
 /** Asks before replacing rules the student has made or changed. The example rules are replaced without asking. */
-function confirmReplace(rules: readonly Rule[]): boolean {
+function confirmReplace(rules: readonly Rule[], i: I18n): boolean {
   const isEmpty = rules.every((r) => r.body.length === 0 && r.head.length === 0);
   if (isEmpty || ruleShape(rules) === ruleShape(exampleRules())) return true;
-  return window.confirm(
-    `This replaces your ${rules.length} rule(s) in the list. They are not saved anywhere else.\n\nCopy them from the Protégé tab first if you want to keep them. Replace them now?`,
-  );
+  return window.confirm(plain(i.t.app.confirmReplace(i.count(i.t.counts.rules, rules.length))));
 }
 

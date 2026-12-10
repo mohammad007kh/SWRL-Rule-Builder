@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { atomNumber, buildRuleGraph, builtinExpression } from '../src/model/ruleGraph';
 import { atomSentence, ruleSentence, words } from '../src/model/ruleSentence';
+import { stripIsolates } from '../src/i18n/code';
+import { makeI18n, sentenceText } from '../src/i18n/i18n';
+
+const EN = makeI18n('en');
+const say = (p: Parameters<typeof sentenceText>[1]): string => stripIsolates(sentenceText(EN, p));
 import { exampleRules } from '../src/model/ruleOps';
 import type { Rule } from '../src/model/types';
 
@@ -89,14 +94,14 @@ describe('numbers and sentence', () => {
 
   it('reads the adult rule as numbered lines', () => {
     const s = ruleSentence(adult);
-    expect(s.ifPart.map((l) => `${l.num}. ${l.text}`)).toEqual(['1. ?m is a Member', '2. ?m has age ?a', '3. test: ?a ≥ 18']);
-    expect(s.thenPart.map((l) => `${l.num}. ${l.text}`)).toEqual(['T1. ?m is an Adult']);
+    expect(s.ifPart.map((l) => `${l.num}. ${say(l.part)}`)).toEqual(['1. ?m is a Member', '2. ?m has age ?a', '3. test: ?a ≥ 18']);
+    expect(s.thenPart.map((l) => `${l.num}. ${say(l.part)}`)).toEqual(['T1. ?m is an Adult']);
   });
 
   it('says test or calculate for built-ins', () => {
-    expect(atomSentence(fine.body[2])).toBe('?l has days late ?d');
-    expect(atomSentence(fine.body[4])).toBe('test: ?d > 0');
-    expect(atomSentence(fine.body[5])).toBe('calculate ?f = ?d × ?r');
+    expect(say(atomSentence(fine.body[2]))).toBe('?l has days late ?d');
+    expect(say(atomSentence(fine.body[4]))).toBe('test: ?d > 0');
+    expect(say(atomSentence(fine.body[5]))).toBe('calculate ?f = ?d × ?r');
     expect(builtinExpression(fine.body[5])).toBe('?f = ?d × ?r');
   });
 });

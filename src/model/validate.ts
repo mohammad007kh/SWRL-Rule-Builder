@@ -6,28 +6,68 @@ import type { Arg, Atom, Rule, Vocabulary } from './types';
 
 export type Severity = 'error' | 'warning' | 'info';
 
-export interface Message {
+/**
+ * The values each check reports. Strings are never-translated tokens (names, variables, built-ins);
+ * string lists are shown as a list in the reader's language. The UI turns them into text (src/i18n).
+ */
+export interface CheckParams {
+  readonly nameMissing: Record<string, never>;
+  readonly nameDuplicate: { readonly name: string };
+  readonly nameSpaces: Record<string, never>;
+  readonly ifEmpty: Record<string, never>;
+  readonly thenEmpty: Record<string, never>;
+  readonly unknownName: { readonly name: string };
+  readonly unknownBuiltin: { readonly builtin: string };
+  readonly builtinInThen: { readonly atom: string };
+  /** max: null when there is no upper limit. */
+  readonly arity: { readonly atom: string; readonly min: number; readonly max: number | null; readonly has: number };
+  readonly emptySlot: { readonly atom: string; readonly slot: number };
+  readonly unknownIndividual: { readonly name: string };
+  readonly litInObjectSlot: { readonly atom: string; readonly value: string };
+  readonly litInIndividualSlot: { readonly atom: string; readonly value: string };
+  readonly indInDataSlot: { readonly atom: string; readonly ind: string };
+  readonly indInBuiltinSlot: { readonly atom: string; readonly ind: string };
+  readonly rangeMismatch: { readonly atom: string; readonly range: string; readonly datatype: string };
+  readonly orderFine: { readonly vars: readonly string[]; readonly by: readonly string[]; readonly n: number };
+  readonly resultBound: { readonly builtin: string; readonly v: string; readonly example: string };
+  readonly usedBeforeComputed: { readonly builtin: string; readonly v: string; readonly later: string };
+  readonly neverBound: { readonly builtin: string; readonly v: string };
+  readonly headVarUnbound: { readonly v: string };
+  readonly numericOnText: { readonly builtin: string; readonly v: string };
+  readonly dateCompare: { readonly builtin: string };
+  readonly usedOnce: { readonly vars: readonly string[]; readonly n: number };
+}
+
+export type CheckKey = keyof CheckParams;
+
+interface MessageBase {
+  /** Error code shown to the student, e.g. E03. Never translated. */
   readonly code: string;
   readonly severity: Severity;
-  readonly text: string;
-  readonly fix: string;
   readonly atomId?: string;
   /** Slug of the matching entry in the course dictionary. */
   readonly slug?: string;
 }
 
+/** A check result as data; the text comes from the language catalog. */
+export type Message = { [K in CheckKey]: MessageBase & { readonly key: K; readonly params: CheckParams[K] } }[CheckKey];
+
 export const DICTIONARY_BASE = 'https://mohammad007kh.github.io/semantic-web-dictionary/term/';
 
 const NUMERIC = new Set(['xsd:int', 'xsd:integer', 'xsd:double', 'xsd:decimal', 'xsd:float', 'xsd:long', 'xsd:short']);
 
-const msg = (
+function msg<K extends CheckKey>(
   code: string,
   severity: Severity,
-  text: string,
-  fix: string,
+  key: K,
+  params: CheckParams[K],
   slug?: string,
   atomId?: string,
-): Message => ({ code, severity, text, fix, slug, atomId });
+): Message {
+  return { code, severity, key, params, slug, atomId } as Message;
+}
+
+const NONE: Record<string, never> = {};
 
 function label(atom: Atom): string {
   if (atom.kind === 'builtin') return `swrlb:${atom.predicate}`;
@@ -39,21 +79,21 @@ function label(atom: Atom): string {
 function checkName(rule: Rule, all: readonly Rule[]): Message[] {
   const name = rule.name.trim();
   if (!name) {
-    return [msg('E01', 'error', 'The rule has no name.', 'Give it a short name like R1_AdultMember. The name tells you which rule made a result.', 'swrltab')];
+    return [msg('E01', 'error', 'nameMissing', NONE, 'swrltab')];
   }
   if (all.some((r) => r.id !== rule.id && r.name.trim() === name)) {
-    return [msg('E01', 'error', `Another rule is also called "${name}".`, 'Rule names must be unique. Change one of them.', 'swrltab')];
+    return [msg('E01', 'error', 'nameDuplicate', { name }, 'swrltab')];
   }
   if (/\s/.test(name)) {
-    return [msg('W08', 'warning', 'The rule name has spaces.', 'Use _ instead of spaces, for example R1_AdultMember.', 'swrltab')];
+    return [msg('W08', 'warning', 'nameSpaces', NONE, 'swrltab')];
   }
   return [];
 }
 
 function checkEmpty(rule: Rule): Message[] {
   const out: Message[] = [];
-  if (rule.body.length === 0) out.push(msg('E02', 'error', 'The IF part is empty.', 'Drag at least one atom into IF.', 'atom'));
-  if (rule.head.length === 0) out.push(msg('E02', 'error', 'The THEN part is empty.', 'Drag at least one atom into THEN.', 'atom'));
+  if (rule.body.length === 0) out.push(msg('E02', 'error', 'ifEmpty', NONE, 'atom'));
+  if (rule.head.length === 0) out.push(msg('E02', 'error', 'thenEmpty', NONE, 'atom'));
   return out;
 }
 
@@ -78,18 +118,17 @@ function checkAtomShape(atom: Atom, vocab: Vocabulary, inHead: boolean): Message
           ? vocab.dataProps.some((p) => p.name === atom.predicate)
           : true;
   if (!known) {
-    out.push(msg('E04', 'error', `"${atom.predicate}" is not in the loaded ontology.`, 'Pick a name from the palette, or add it to your ontology in Protégé first.', 'declaration', atom.id));
+    out.push(msg('E04', 'error', 'unknownName', { name: atom.predicate }, 'declaration', atom.id));
   }
   if (atom.kind === 'builtin' && !findBuiltin(atom.predicate)) {
-    out.push(msg('E10', 'error', `swrlb:${atom.predicate} is not a built-in this tool knows.`, 'It may still work in Protégé. Check the name.', 'built-in', atom.id));
+    out.push(msg('E10', 'error', 'unknownBuiltin', { builtin: `swrlb:${atom.predicate}` }, 'built-in', atom.id));
   }
   if (atom.kind === 'builtin' && inHead) {
-    out.push(msg('E08', 'error', `${name} is in THEN.`, 'Built-ins only test or compute values. Move it to IF.', 'built-in', atom.id));
+    out.push(msg('E08', 'error', 'builtinInThen', { atom: name }, 'built-in', atom.id));
   }
   const [min, max] = expectedArity(atom);
   if (atom.args.length < min || atom.args.length > max) {
-    const want = min === max ? `${min}` : max === Infinity ? `${min} or more` : `${min} to ${max}`;
-    out.push(msg('E05', 'error', `${name} needs ${want} values, it has ${atom.args.length}.`, 'Add or remove a slot.', 'atom', atom.id));
+    out.push(msg('E05', 'error', 'arity', { atom: name, min, max: max === Infinity ? null : max, has: atom.args.length }, 'atom', atom.id));
   }
   atom.args.forEach((arg, i) => out.push(...checkArg(atom, arg, i, vocab)));
   return out;
@@ -98,29 +137,25 @@ function checkAtomShape(atom: Atom, vocab: Vocabulary, inHead: boolean): Message
 function checkArg(atom: Atom, arg: Arg, i: number, vocab: Vocabulary): Message[] {
   const name = label(atom);
   if (arg.kind === 'empty') {
-    return [msg('E05', 'error', `${name} has an empty slot (${i + 1}).`, 'Click the slot and choose a variable, an individual or a value.', 'atom', atom.id)];
+    return [msg('E05', 'error', 'emptySlot', { atom: name, slot: i + 1 }, 'atom', atom.id)];
   }
   if (arg.kind === 'ind' && !vocab.individuals.some((x) => x.name === arg.name)) {
-    return [msg('E04', 'error', `Individual "${arg.name}" is not in the loaded ontology.`, 'Pick an individual from the list.', 'declaration', atom.id)];
+    return [msg('E04', 'error', 'unknownIndividual', { name: arg.name }, 'declaration', atom.id)];
   }
   const individualSlot = atom.kind === 'class' || atom.kind === 'object' || atom.kind === 'same' || atom.kind === 'different' || (atom.kind === 'data' && i === 0);
   if (individualSlot && arg.kind === 'lit') {
-    const fix = atom.kind === 'object'
-      ? `${name} is an object property (OTP): its value is an individual, not text. Choose an individual or a variable.`
-      : 'This slot needs an individual or a variable, not a value.';
-    return [msg('E06', 'error', `${name}: ${argText(arg)} is a value, but this slot needs an individual.`, fix, 'object-vs-data-property-atom', atom.id)];
+    const key = atom.kind === 'object' ? 'litInObjectSlot' : 'litInIndividualSlot';
+    return [msg('E06', 'error', key, { atom: name, value: argText(arg) }, 'object-vs-data-property-atom', atom.id)];
   }
   const valueSlot = atom.kind === 'builtin' || (atom.kind === 'data' && i === 1);
   if (valueSlot && arg.kind === 'ind') {
-    const fix = atom.kind === 'data'
-      ? `${name} is a data property (DTP): its value is a literal like "text" or 18. Choose a value or a variable.`
-      : 'Built-ins work on values (numbers, text, dates), not on individuals.';
-    return [msg('E07', 'error', `${name}: ${arg.name} is an individual, but this slot needs a value.`, fix, 'object-vs-data-property-atom', atom.id)];
+    const key = atom.kind === 'data' ? 'indInDataSlot' : 'indInBuiltinSlot';
+    return [msg('E07', 'error', key, { atom: name, ind: arg.name }, 'object-vs-data-property-atom', atom.id)];
   }
   if (atom.kind === 'data' && i === 1 && arg.kind === 'lit') {
     const range = vocab.dataProps.find((p) => p.name === atom.predicate)?.range;
     if (range && range !== arg.datatype && range !== 'rdfs:Literal') {
-      return [msg('W03', 'warning', `${name} holds ${range}, but the value is ${arg.datatype}.`, `A ${arg.datatype} value never matches a ${range} value. Change the type to ${range}.`, 'typed-literal-datatype', atom.id)];
+      return [msg('W03', 'warning', 'rangeMismatch', { atom: name, range, datatype: arg.datatype }, 'typed-literal-datatype', atom.id)];
     }
   }
   return [];
@@ -155,9 +190,9 @@ function explainEarlyBuiltins(rule: Rule): Message[] {
       return firstPos > pos ? [{ n, by: binders[0].predicate }] : [];
     });
     if (later.length === 0) return;
-    const vars = later.map((l) => `?${l.n}`).join(' and ');
-    const by = [...new Set(later.map((l) => l.by))].join(' and ');
-    out.push(msg('I05', 'info', `Order is fine: ${vars} come${later.length === 1 ? 's' : ''} from ${by}, further down.`, 'SWRL checks all IF conditions together, so a built-in may be written before the atoms that give its values. Protégé also runs built-ins after the other atoms. Many people still write built-ins last, because it is easier to read.', 'result-first-convention', b.id));
+    const vars = later.map((l) => `?${l.n}`);
+    const by = [...new Set(later.map((l) => l.by))];
+    out.push(msg('I05', 'info', 'orderFine', { vars, by, n: later.length }, 'result-first-convention', b.id));
   });
   return out;
 }
@@ -186,16 +221,16 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
       const isResult = def?.resultFirst === true && i === 0;
       if (isResult) {
         if (fromAtoms.has(arg.name)) {
-          out.push(msg('W01', 'warning', `swrlb:${b.predicate}: ?${arg.name} already has a value, so this only checks ?${arg.name} = result, it does not compute.`, `The first value is the result. Is the order right? swrlb:${b.predicate}(?result, ?x, ?y).`, 'result-first-convention', b.id));
+          out.push(msg('W01', 'warning', 'resultBound', { builtin: `swrlb:${b.predicate}`, v: `?${arg.name}`, example: `swrlb:${b.predicate}(?result, ?x, ?y)` }, 'result-first-convention', b.id));
         }
         return;
       }
       if (bound.has(arg.name)) return;
       const later = boundBy.get(arg.name);
       if (later !== undefined && later > idx) {
-        out.push(msg('W07', 'warning', `swrlb:${b.predicate} uses ?${arg.name} before swrlb:${builtins[later].predicate} computes it.`, `Move swrlb:${builtins[later].predicate} above swrlb:${b.predicate}. SWRLAPI (Protégé) runs built-ins from top to bottom, after all other atoms. In pure SWRL the order would not matter.`, 'result-first-convention', b.id));
+        out.push(msg('W07', 'warning', 'usedBeforeComputed', { builtin: `swrlb:${b.predicate}`, v: `?${arg.name}`, later: `swrlb:${builtins[later].predicate}` }, 'result-first-convention', b.id));
       } else {
-        out.push(msg('E09', 'error', `swrlb:${b.predicate}: ?${arg.name} never gets a value.`, `Bind ?${arg.name} with an atom in IF, for example a data property atom. Only the first value of an arithmetic built-in is computed.`, 'result-first-convention', b.id));
+        out.push(msg('E09', 'error', 'neverBound', { builtin: `swrlb:${b.predicate}`, v: `?${arg.name}` }, 'result-first-convention', b.id));
       }
     });
     const first = b.args[0];
@@ -211,7 +246,7 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
     for (const a of atom.args) {
       if (a.kind !== 'var' || allBound.has(a.name) || reported.has(a.name)) continue;
       reported.add(a.name);
-      out.push(msg('E03', 'error', `?${a.name} is in THEN but not in IF.`, `SWRL cannot create new individuals or values. Use ?${a.name} in an IF atom too.`, 'safe-rule', atom.id));
+      out.push(msg('E03', 'error', 'headVarUnbound', { v: `?${a.name}` }, 'safe-rule', atom.id));
     }
   }
 
@@ -223,7 +258,7 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
     if (def.group === 'Comparison' && !b.args.some((x) => x.kind === 'lit' && NUMERIC.has(x.datatype))) continue;
     for (const a of b.args) {
       if (a.kind === 'var' && types.get(a.name) === 'xsd:string') {
-        out.push(msg('W02', 'warning', `swrlb:${b.predicate} uses ?${a.name}, which is text (xsd:string).`, 'Text is never a number, so the rule silently returns nothing. Store the value as a number (for example xsd:int).', 'silent-literal-type-failure', b.id));
+        out.push(msg('W02', 'warning', 'numericOnText', { builtin: `swrlb:${b.predicate}`, v: `?${a.name}` }, 'silent-literal-type-failure', b.id));
       }
     }
   }
@@ -233,7 +268,7 @@ function checkBindings(rule: Rule, vocab: Vocabulary): Message[] {
     if (!ORDERING.has(b.predicate)) continue;
     const dated = b.args.some((x) => (x.kind === 'lit' && DATES.has(x.datatype)) || (x.kind === 'var' && DATES.has(types.get(x.name) ?? '')));
     if (dated) {
-      out.push(msg('W09', 'warning', `swrlb:${b.predicate} compares dates.`, 'The SWRLAPI Drools engine only compares numbers and text, so running this rule stops with an error. Compare a number instead, for example days late.', 'silent-literal-type-failure', b.id));
+      out.push(msg('W09', 'warning', 'dateCompare', { builtin: `swrlb:${b.predicate}` }, 'silent-literal-type-failure', b.id));
     }
   }
   return out;
@@ -249,7 +284,7 @@ function checkUnused(rule: Rule): Message[] {
   }
   const once = [...count].filter(([, n]) => n === 1).map(([v]) => `?${v}`);
   if (once.length === 0) return [];
-  return [msg('I04', 'info', `Used only once: ${once.join(', ')}.`, 'That is fine if you only need the value to exist. If it should link two atoms, check the spelling.', 'variable')];
+  return [msg('I04', 'info', 'usedOnce', { vars: once, n: once.length }, 'variable')];
 }
 
 export function validateRule(rule: Rule, all: readonly Rule[], vocab: Vocabulary): Message[] {
@@ -269,8 +304,7 @@ export function hasErrors(messages: readonly Message[]): boolean {
   return messages.some((m) => m.severity === 'error');
 }
 
-/** The one-line status, like the bottom line of the Protégé rule editor. */
-export function statusLine(messages: readonly Message[]): string {
-  const first = messages.find((m) => m.severity === 'error');
-  return first ? first.text : 'Rule is valid';
+/** The first error, for the one-line status (like the bottom line of the Protégé rule editor). None: the rule is valid. */
+export function firstError(messages: readonly Message[]): Message | undefined {
+  return messages.find((m) => m.severity === 'error');
 }

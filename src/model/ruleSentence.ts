@@ -1,4 +1,4 @@
-// Rule -> numbered plain English lines, to read what the rule says.
+// Rule -> numbered lines in words (as data), to read what the rule says.
 // The numbers match the cards and the diagram. They are labels, not steps.
 
 import { atomNumber, builtinExpression, isCalculation } from './ruleGraph';
@@ -21,36 +21,37 @@ function term(arg: Arg | undefined): string {
   return argText(arg);
 }
 
-const article = (noun: string): string => (/^[aeiou]/i.test(noun) ? 'an' : 'a');
+/** One line of the rule in words, as data. The words come from the language catalog (src/i18n). */
+export type SentencePart =
+  | { readonly kind: 'class'; readonly x: string; readonly cls: string }
+  | { readonly kind: 'object' | 'data'; readonly x: string; readonly p: string; readonly y: string }
+  | { readonly kind: 'same' | 'different'; readonly x: string; readonly y: string }
+  | { readonly kind: 'test' | 'calc'; readonly expr: string };
 
-export function atomSentence(atom: Atom): string {
+export function atomSentence(atom: Atom): SentencePart {
   const [x, y] = atom.args;
   switch (atom.kind) {
     case 'class':
-      return `${term(x)} is ${article(atom.predicate)} ${atom.predicate}`;
+      return { kind: 'class', x: term(x), cls: atom.predicate };
     case 'object':
-      return `${term(x)} ${words(atom.predicate)} ${term(y)}`;
-    case 'data': {
-      const w = words(atom.predicate);
-      return w.startsWith('has ') || w.startsWith('is ') ? `${term(x)} ${w} ${term(y)}` : `${term(x)} has ${w} ${term(y)}`;
-    }
+    case 'data':
+      return { kind: atom.kind, x: term(x), p: atom.predicate, y: term(y) };
     case 'same':
-      return `${term(x)} is the same as ${term(y)}`;
     case 'different':
-      return `${term(x)} is different from ${term(y)}`;
+      return { kind: atom.kind, x: term(x), y: term(y) };
     case 'builtin':
-      return isCalculation(atom) ? `calculate ${builtinExpression(atom)}` : `test: ${builtinExpression(atom)}`;
+      return isCalculation(atom) ? { kind: 'calc', expr: builtinExpression(atom) } : { kind: 'test', expr: builtinExpression(atom) };
   }
 }
 
 export interface SentenceLine {
   readonly num: string;
-  readonly text: string;
+  readonly part: SentencePart;
   readonly atomId: string;
 }
 
 export function ruleSentence(rule: Rule): { readonly ifPart: SentenceLine[]; readonly thenPart: SentenceLine[] } {
   const lines = (atoms: readonly Atom[], zone: 'body' | 'head'): SentenceLine[] =>
-    atoms.map((a, i) => ({ num: atomNumber(zone, i), text: atomSentence(a), atomId: a.id }));
+    atoms.map((a, i) => ({ num: atomNumber(zone, i), part: atomSentence(a), atomId: a.id }));
   return { ifPart: lines(rule.body, 'body'), thenPart: lines(rule.head, 'head') };
 }

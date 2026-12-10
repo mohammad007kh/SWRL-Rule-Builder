@@ -8,7 +8,10 @@ import { leaveThen } from './motion';
 import { COARSE, useMedia } from './media';
 import { Menu } from './Menu';
 import { SlotPicker } from './SlotPicker';
-import { T } from './text';
+import { code, plain } from '../i18n/code';
+import { useI18n } from '../i18n/context';
+import { type Catalog, type I18n, messageText } from '../i18n/i18n';
+import { Rich } from './Rich';
 
 export interface CardActions {
   onArg: (atomId: string, index: number, arg: Arg) => void;
@@ -52,32 +55,44 @@ function deleteCard(card: Element | null, run: () => void): void {
   });
 }
 
-const KIND_LABEL: Record<Atom['kind'], string> = {
-  class: 'Class atom',
-  object: 'Object property atom (OTP)',
-  data: 'Data property atom (DTP)',
-  builtin: 'Built-in atom',
-  same: 'sameAs atom',
-  different: 'differentFrom atom',
-};
+type RoleName = Exclude<keyof Catalog['card']['roles'], 'valueN'>;
 
-function slotRole(atom: Atom, i: number): string {
+/** The name of a slot in the reader's language. Single letters (x, y, s1) stay as they are. */
+function slotRole(t: Catalog, atom: Atom, i: number): string {
+  const roles = t.card.roles;
+  const name = (r: string): string => (r in roles && r !== 'valueN' ? roles[r as RoleName] : r);
   if (atom.kind === 'builtin') {
     const def = findBuiltin(atom.predicate);
-    return def ? roleOf(def, i) : `value ${i + 1}`;
+    return def ? name(roleOf(def, i)) : roles.valueN(i + 1);
   }
-  if (atom.kind === 'class') return 'individual';
-  if (atom.kind === 'data') return i === 0 ? 'subject' : 'value';
-  return i === 0 ? 'subject' : 'object';
+  if (atom.kind === 'class') return roles.individual;
+  if (atom.kind === 'data') return i === 0 ? roles.subject : roles.value;
+  return i === 0 ? roles.subject : roles.object;
 }
 
+/** What a built-in does and an example, for tooltips. */
+export function builtinTip(i: I18n, name: string): string | undefined {
+  const def = findBuiltin(name);
+  if (!def) return undefined;
+  const h = i.t.builtinHelp;
+  const help = def.group === 'Comparison' ? h.compare(code(SYMBOLS[name] ?? name)) : (h as unknown as Record<string, string>)[name] ?? '';
+  return plain(`${help} ${i.t.palette.example(code(def.example))}`);
+}
+
+const SYMBOLS: Readonly<Record<string, string>> = {
+  equal: '=', notEqual: '≠', lessThan: '<', lessThanOrEqual: '≤', greaterThan: '>', greaterThanOrEqual: '≥',
+};
+
 export function AtomCard({ atom, zone, position, total, vocab, variables, messages, openSlot, highlighted, compact, actions }: AtomCardProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const coarse = useMedia(COARSE);
   const def = atom.kind === 'builtin' ? findBuiltin(atom.predicate) : undefined;
   const severity = messages.some((m) => m.severity === 'error') ? 'error' : messages.some((m) => m.severity === 'warning') ? 'warning' : '';
   const canAdd = def ? atom.args.length < def.maxArgs : false;
   const canRemove = def ? atom.args.length > def.minArgs : false;
-  const other = zone === 'body' ? 'THEN' : 'IF';
+  const other = zone === 'body' ? t.zone.then : t.zone.if;
+  const kindLabel = t.card.kinds[atom.kind];
   const pred = predicateText(atom);
 
   const onKey = (e: KeyboardEvent): void => {
@@ -103,15 +118,15 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
       onMouseLeave={() => actions.onHover(null)}
       draggable={!coarse}
       data-atom-id={atom.id}
-      aria-label={`${KIND_LABEL[atom.kind]} ${position + 1} of ${total}: ${pred}(${atom.args.map(argText).join(', ')})`}
+      aria-label={plain(t.card.label(kindLabel, position + 1, total, code(`${pred}(${atom.args.map(argText).join(', ')})`)))}
       onDragStart={(e) => startDrag(e, { type: 'atom', atomId: atom.id })}
       onDragEnd={endDrag}
       onKeyDown={onKey}
     >
       <div class="card-main">
-        <span class={`num ${zone}`} title="Card number. It matches the diagram and the sentence. It is a label, not a step.">{atomNumber(zone, position)}</span>
-        <span class="grip" aria-hidden="true" title="Drag to move">⋮⋮</span>
-        <span class="pred" title={def ? `${def.help} Example: ${def.example}` : KIND_LABEL[atom.kind]}>{pred}</span>
+        <span class={`num ${zone}`} title={plain(t.card.numberTitle)}>{atomNumber(zone, position)}</span>
+        <span class="grip" aria-hidden="true" title={t.card.dragTitle}>⋮⋮</span>
+        <span class="pred" title={def ? builtinTip(i18n, atom.predicate) : kindLabel}>{pred}</span>
         <span class="paren">(</span>
         {atom.args.map((arg, i) => {
           const key = `${atom.id}:${i}`;
@@ -123,12 +138,12 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
                 type="button"
                 class={`slot ${arg.kind}`}
                 style={style}
-                title={slotRole(atom, i)}
-                aria-label={`${slotRole(atom, i)}: ${arg.kind === 'empty' ? 'empty, choose a value' : argText(arg)}`}
+                title={slotRole(t, atom, i)}
+                aria-label={plain(t.card.slotLabel(slotRole(t, atom, i), arg.kind === 'empty' ? t.card.slotEmpty : code(argText(arg))))}
                 aria-expanded={openSlot === key}
                 onClick={() => actions.onOpenSlot(openSlot === key ? null : key)}
               >
-                {arg.kind === 'empty' ? <span class="role">{slotRole(atom, i)}</span> : argText(arg)}
+                {arg.kind === 'empty' ? <span class="role" dir="auto">{slotRole(t, atom, i)}</span> : argText(arg)}
               </button>
               {openSlot === key && (
                 <SlotPicker
@@ -148,24 +163,24 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
         })}
         <span class="paren">)</span>
         {canAdd && (
-          <button type="button" class="mini" title="Add a value" aria-label="Add a value slot" onClick={() => actions.onAddSlot(atom.id)}>+</button>
+          <button type="button" class="mini" title={t.card.addSlot} aria-label={t.card.addSlotLabel} onClick={() => actions.onAddSlot(atom.id)}>+</button>
         )}
         {canRemove && (
-          <button type="button" class="mini" title="Remove the last value" aria-label="Remove the last value slot" onClick={() => actions.onRemoveSlot(atom.id)}>−</button>
+          <button type="button" class="mini" title={t.card.removeSlot} aria-label={t.card.removeSlotLabel} onClick={() => actions.onRemoveSlot(atom.id)}>−</button>
         )}
       </div>
       {compact ? (
         <Menu
           class="card-menu"
-          label={T.card.menu(pred)}
+          label={t.card.menu(code(pred))}
           items={[
-            { id: 'up', icon: '↑', label: T.card.up, disabled: position === 0, onSelect: () => actions.onShift(atom.id, -1) },
-            { id: 'down', icon: '↓', label: T.card.down, disabled: position === total - 1, onSelect: () => actions.onShift(atom.id, 1) },
-            { id: 'swap', icon: '⇄', label: T.card.moveTo(zone === 'body' ? 'head' : 'body'), onSelect: () => actions.onSwapZone(atom.id) },
-            { id: 'dup', icon: '⧉', label: T.card.duplicate, onSelect: () => actions.onDuplicate(atom.id) },
+            { id: 'up', icon: '↑', label: t.card.up, disabled: position === 0, onSelect: () => actions.onShift(atom.id, -1) },
+            { id: 'down', icon: '↓', label: t.card.down, disabled: position === total - 1, onSelect: () => actions.onShift(atom.id, 1) },
+            { id: 'swap', icon: '⇄', label: t.card.moveTo(other), onSelect: () => actions.onSwapZone(atom.id) },
+            { id: 'dup', icon: '⧉', label: t.card.duplicate, onSelect: () => actions.onDuplicate(atom.id) },
             {
               id: 'delete',
-              icon: '✕', label: T.card.delete,
+              icon: '✕', label: t.card.delete,
               danger: true,
               onSelect: () => deleteCard(document.querySelector(`li.card[data-atom-id="${atom.id}"]`), () => actions.onDelete(atom.id)),
             },
@@ -173,17 +188,17 @@ export function AtomCard({ atom, zone, position, total, vocab, variables, messag
         />
       ) : (
         <div class="card-tools">
-          <button type="button" class="mini" disabled={position === 0} title="Move up (Alt+↑). This only changes how the rule is written, not what it means." aria-label="Move up" onClick={() => actions.onShift(atom.id, -1)}>↑</button>
-          <button type="button" class="mini" disabled={position === total - 1} title="Move down (Alt+↓). This only changes how the rule is written, not what it means." aria-label="Move down" onClick={() => actions.onShift(atom.id, 1)}>↓</button>
-          <button type="button" class="mini" title={`Move to ${other}`} aria-label={`Move to ${other}`} onClick={() => actions.onSwapZone(atom.id)}>⇄ {other}</button>
-          <button type="button" class="mini" title="Duplicate" aria-label="Duplicate" onClick={() => actions.onDuplicate(atom.id)}>⧉</button>
-          <button type="button" class="mini danger" title="Delete (Delete key)" aria-label="Delete" onClick={(e) => deleteCard((e.currentTarget as Element).closest('li.card'), () => actions.onDelete(atom.id))}>✕</button>
+          <button type="button" class="mini" disabled={position === 0} title={plain(t.card.upTitle)} aria-label={t.card.up} onClick={() => actions.onShift(atom.id, -1)}>↑</button>
+          <button type="button" class="mini" disabled={position === total - 1} title={plain(t.card.downTitle)} aria-label={t.card.down} onClick={() => actions.onShift(atom.id, 1)}>↓</button>
+          <button type="button" class="mini" title={t.card.moveTo(other)} aria-label={t.card.moveTo(other)} onClick={() => actions.onSwapZone(atom.id)}>⇄ {other}</button>
+          <button type="button" class="mini" title={t.card.duplicate} aria-label={t.card.duplicate} onClick={() => actions.onDuplicate(atom.id)}>⧉</button>
+          <button type="button" class="mini danger" title={t.card.deleteTitle} aria-label={t.card.delete} onClick={(e) => deleteCard((e.currentTarget as Element).closest('li.card'), () => actions.onDelete(atom.id))}>✕</button>
         </div>
       )}
       {messages.length > 0 && (
         <ul class="card-msgs">
           {messages.map((m, i) => (
-            <li key={i} class={m.severity}>{m.text}</li>
+            <li key={i} class={m.severity}><Rich text={messageText(i18n, m).text} /></li>
           ))}
         </ul>
       )}

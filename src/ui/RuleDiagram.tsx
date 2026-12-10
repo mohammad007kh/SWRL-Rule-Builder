@@ -7,7 +7,10 @@ import { varHue } from './drag';
 import { matches, NARROW } from './media';
 import { usePref } from './prefs';
 import { ScrollFade } from './ScrollFade';
-import { T } from './text';
+import { code, plain } from '../i18n/code';
+import { useI18n } from '../i18n/context';
+import { sentenceText } from '../i18n/i18n';
+import { Rich } from './Rich';
 
 /** "Fit" never shrinks the picture below this; smaller text is hard to read on a phone. */
 const MIN_SCALE = 0.85;
@@ -224,7 +227,8 @@ interface PictureProps extends Hover {
 }
 
 function Picture({ graph, part, sevOf, hoverAtom, onHover, label, fit }: PictureProps) {
-  if (graph.nodes.length === 0) return <p class="muted small">Nothing here yet.</p>;
+  const { t } = useI18n();
+  if (graph.nodes.length === 0) return <p class="muted small">{t.diagram.nothingHere}</p>;
   const { routed, padL, padR } = routeEdges(graph);
   const w = graph.width + padL + padR;
   return (
@@ -233,7 +237,7 @@ function Picture({ graph, part, sevOf, hoverAtom, onHover, label, fit }: Picture
         class={`graph ${fit ? 'fit' : 'full'}`}
         style={fit ? { minWidth: `${Math.round(w * MIN_SCALE)}px` } : undefined}
         width={w}
-        height={graph.height} viewBox={`${-padL} 0 ${w} ${graph.height}`} role="img" aria-label={label}>
+        height={graph.height} viewBox={`${-padL} 0 ${w} ${graph.height}`} role="img" aria-label={plain(label)}>
         <defs>
           {(['if', 'then', 'calc', 'error'] as const).map((m) => (
             <marker key={m} id={`arrow-${part}-${m}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
@@ -254,23 +258,25 @@ function Picture({ graph, part, sevOf, hoverAtom, onHover, label, fit }: Picture
 
 /** The numbered lines in words, in a section the student can close. The choice is remembered. */
 function Lines({ lines, part, hoverAtom, onHover }: Hover & { lines: readonly SentenceLine[]; part: Part }) {
+  const { t } = useI18n();
   const [open, setOpen] = usePref(`words-${part}`, true);
-  if (lines.length === 0) return <p class="muted small">(nothing yet)</p>;
+  if (lines.length === 0) return <p class="muted small">{t.diagram.nothingYet}</p>;
   return (
     <details class="dsection" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>In words ({lines.length})</summary>
+      <summary>{t.diagram.inWords(lines.length)}</summary>
       <LineList lines={lines} part={part} hoverAtom={hoverAtom} onHover={onHover} />
     </details>
   );
 }
 
 function LineList({ lines, part, hoverAtom, onHover }: Hover & { lines: readonly SentenceLine[]; part: Part }) {
+  const i18n = useI18n();
   return (
     <ol class="slines">
       {lines.map((l) => (
         <li key={l.atomId} class={`sline ${l.atomId === hoverAtom ? 'hl' : ''}`} onMouseEnter={() => onHover(l.atomId)} onMouseLeave={() => onHover(null)}>
           <span class={`num ${part === 'if' ? 'body' : 'head'}`}>{l.num}</span>
-          <span>{part === 'then' ? `add: ${l.text}` : l.text}</span>
+          <span><Rich text={part === 'then' ? `${i18n.t.diagram.add} ${sentenceText(i18n, l.part)}` : sentenceText(i18n, l.part)} /></span>
         </li>
       ))}
     </ol>
@@ -278,42 +284,44 @@ function LineList({ lines, part, hoverAtom, onHover }: Hover & { lines: readonly
 }
 
 export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const graph = useMemo(() => buildRuleGraph(rule), [rule]);
   const sentence = useMemo(() => ruleSentence(rule), [rule]);
   const sevOf = useMemo(() => severityMap(messages), [messages]);
   const headVars = [...new Set(rule.head.flatMap((a) => a.args).flatMap((x) => (x.kind === 'var' ? [`?${x.name}`] : [])))];
-  const ifWords = sentence.ifPart.map((l) => l.text).join(', ');
-  const thenWords = sentence.thenPart.map((l) => l.text).join(', ');
+  const ifWords = i18n.list(sentence.ifPart.map((l) => sentenceText(i18n, l.part)), 'unit');
+  const thenWords = i18n.list(sentence.thenPart.map((l) => sentenceText(i18n, l.part)), 'unit');
   // Phones start at 100% (readable, scroll sideways); wider screens start at Fit.
   const [fit, setFit] = useState(() => !matches(NARROW));
 
   return (
     <div class="diagram">
-      <div class="zoom row" role="group" aria-label={T.diagram.zoom}>
-        <span class="muted small">{T.diagram.zoom}:</span>
-        <button type="button" class="mini" aria-pressed={fit} onClick={() => setFit(true)}>{T.diagram.fit}</button>
-        <button type="button" class="mini" aria-pressed={!fit} onClick={() => setFit(false)}>{T.diagram.full}</button>
+      <div class="zoom row" role="group" aria-label={t.diagram.zoom}>
+        <span class="muted small">{t.diagram.zoom}:</span>
+        <button type="button" class="mini" aria-pressed={fit} onClick={() => setFit(true)}>{t.diagram.fit}</button>
+        <button type="button" class="mini" aria-pressed={!fit} onClick={() => setFit(false)}>{t.diagram.full}</button>
       </div>
-      <section class="dpart if" aria-label="IF part">
+      <section class="dpart if" aria-label={t.diagram.ifPart}>
         <header>
-          <span class="skey if">IF</span>
-          <span class="dtitle">the data has this pattern. <b>All</b> must be true, in any order.</span>
+          <span class="skey if">{t.zone.if}</span>
+          <span class="dtitle"><Rich text={t.diagram.ifTitle} /></span>
         </header>
         <Lines lines={sentence.ifPart} part="if" hoverAtom={hoverAtom} onHover={onHover} />
-        <Picture graph={graph.ifPart} part="if" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`IF picture: ${ifWords}`} fit={fit} />
+        <Picture graph={graph.ifPart} part="if" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={t.diagram.ifPicture(ifWords)} fit={fit} />
       </section>
 
       <div class="dthen-arrow" aria-hidden="true">⇓</div>
 
-      <section class="dpart then" aria-label="THEN part">
+      <section class="dpart then" aria-label={t.diagram.thenPart}>
         <header>
-          <span class="skey then">THEN</span>
+          <span class="skey then">{t.zone.then}</span>
           <span class="dtitle">
-            add these facts{headVars.length > 0 && <>, for the same {headVars.join(', ')} found in IF</>}.
+            <Rich text={headVars.length > 0 ? t.diagram.thenTitleVars(code(headVars.join(', '))) : t.diagram.thenTitle} />
           </span>
         </header>
         <Lines lines={sentence.thenPart} part="then" hoverAtom={hoverAtom} onHover={onHover} />
-        <Picture graph={graph.thenPart} part="then" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={`THEN picture: ${thenWords}`} fit={fit} />
+        <Picture graph={graph.thenPart} part="then" sevOf={sevOf} hoverAtom={hoverAtom} onHover={onHover} label={t.diagram.thenPicture(thenWords)} fit={fit} />
       </section>
 
       <Legend />
@@ -322,17 +330,18 @@ export function RuleDiagram({ rule, messages, hoverAtom, onHover }: RuleDiagramP
 }
 
 function Legend() {
+  const { t } = useI18n();
   const [open, setOpen] = usePref('legend', true);
   return (
     <details class="dsection legend-box" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
-      <summary>What the shapes mean</summary>
+      <summary>{t.diagram.legendTitle}</summary>
       <ul class="legend small">
-        <li><span class="lg box" /> box: a thing (individual), with its classes inside</li>
-        <li><span class="lg pill" /> rounded: a value; a test or calculation on it is written inside</li>
-        <li><span class="lg if" /> arrow: a property the data must have</li>
-        <li><span class="lg calc" /> dotted arrow: used to calculate</li>
-        <li><span class="lg then" /> pink: what the rule adds (+)</li>
-        <li><span class="num body">1</span> numbers match the cards. They are labels, not steps: Protégé checks all IF conditions together.</li>
+        <li><span class="lg box" /> <span><Rich text={t.diagram.legendBox} /></span></li>
+        <li><span class="lg pill" /> <span><Rich text={t.diagram.legendPill} /></span></li>
+        <li><span class="lg if" /> <span><Rich text={t.diagram.legendArrow} /></span></li>
+        <li><span class="lg calc" /> <span><Rich text={t.diagram.legendDotted} /></span></li>
+        <li><span class="lg then" /> <span><Rich text={t.diagram.legendPink} /></span></li>
+        <li><span class="num body">1</span> <span><Rich text={t.diagram.legendNumbers} /></span></li>
       </ul>
     </details>
   );

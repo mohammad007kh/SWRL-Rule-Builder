@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { exampleRules } from '../src/model/ruleOps';
 import { SAMPLE_VOCABULARY as V } from '../src/model/sample';
 import type { Arg, Atom, Rule } from '../src/model/types';
-import { hasErrors, statusLine, validateRule } from '../src/model/validate';
+import { hasErrors, firstError, validateRule } from '../src/model/validate';
+import { stripIsolates } from '../src/i18n/code';
+import { makeI18n, messageText } from '../src/i18n/i18n';
+
+const EN = makeI18n('en');
 
 const v = (name: string): Arg => ({ kind: 'var', name });
 const int = (value: string): Arg => ({ kind: 'lit', value, datatype: 'xsd:int' });
@@ -17,7 +21,7 @@ describe('validation', () => {
     for (const r of rules) {
       const msgs = validateRule(r, rules, V);
       expect(hasErrors(msgs)).toBe(false);
-      expect(statusLine(msgs)).toBe('Rule is valid');
+      expect(firstError(msgs)).toBeUndefined();
     }
   });
 
@@ -146,7 +150,7 @@ describe('I05: built-in written before the atoms that give its values', () => {
     const msgs = validateRule(moved, [moved], SAMPLE_VOCABULARY);
     const i05 = msgs.find((m) => m.code === 'I05');
     expect(i05?.severity).toBe('info');
-    expect(i05?.text).toBe('Order is fine: ?d and ?r come from daysLate and finePerDay, further down.');
+    expect(i05 && stripIsolates(messageText(EN, i05).text)).toBe('Order is fine: ?d and ?r come from daysLate and finePerDay, further down.');
     expect(msgs.some((m) => m.severity === 'error')).toBe(false);
   });
 
@@ -156,5 +160,19 @@ describe('I05: built-in written before the atoms that give its values', () => {
     const { SAMPLE_VOCABULARY } = await import('../src/model/sample');
     const rules = exampleRules();
     expect(rules.flatMap((r) => validateRule(r, rules, SAMPLE_VOCABULARY)).some((m) => m.code === 'I05')).toBe(false);
+  });
+});
+
+describe('check texts in every language', () => {
+  it('E03 names the variable as an isolated token, in each language', () => {
+    const r = rule([at('class', 'Member', v('m'))], [at('object', 'borrows', v('m'), v('b'))]);
+    const e03 = validateRule(r, [r], V).find((m) => m.code === 'E03');
+    expect(e03).toBeDefined();
+    for (const lang of ['en', 'tr', 'fa', 'ar'] as const) {
+      const { text, fix } = messageText(makeI18n(lang), e03!);
+      expect(text).toContain('\u2066?b\u2069');
+      expect(fix.length).toBeGreaterThan(10);
+    }
+    expect(stripIsolates(messageText(EN, e03!).text)).toBe('?b is in THEN but not in IF.');
   });
 });

@@ -18,7 +18,10 @@ export type ReadResult =
       /** Rules in the file that use something this tool cannot show (class expressions, ...). */
       readonly skippedRules: number;
     }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly error: ReadError };
+
+/** Why a file could not be read. The UI shows the matching text from the language catalog. */
+export type ReadError = 'notXml' | 'xmlUnreadable' | 'badXml' | 'notOntology';
 
 type Loaded = Omit<Extract<ReadResult, { ok: true }>, 'ok'>;
 
@@ -313,23 +316,23 @@ export function readOwl(text: string, fileName: string): ReadResult {
   if (!trimmed.startsWith('<')) {
     return {
       ok: false,
-      error: 'This file is not XML. It may be Turtle or Manchester syntax. In Protégé, use File > Save as... > RDF/XML Syntax, then load that file.',
+      error: 'notXml',
     };
   }
   let doc: Document;
   try {
     doc = new DOMParser().parseFromString(expandEntities(text), 'application/xml');
   } catch {
-    return { ok: false, error: 'The file could not be read as XML.' };
+    return { ok: false, error: 'xmlUnreadable' };
   }
   if (doc.getElementsByTagName('parsererror').length > 0) {
-    return { ok: false, error: 'The XML in this file has an error. Open it in Protégé and save it again.' };
+    return { ok: false, error: 'badXml' };
   }
   const root = doc.documentElement;
   if (root.namespaceURI === RDF && root.localName === 'RDF') return { ok: true, ...readRdfXml(doc, fileName) };
   if (root.namespaceURI === OWL && root.localName === 'Ontology') return { ok: true, ...readOwlXml(doc, fileName) };
   return {
     ok: false,
-    error: 'This XML file is not an ontology in RDF/XML or OWL/XML. In Protégé, save it as RDF/XML Syntax and try again.',
+    error: 'notOntology',
   };
 }

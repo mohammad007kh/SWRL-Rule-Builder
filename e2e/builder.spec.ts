@@ -206,7 +206,7 @@ test('loading an OWL/XML file imports its SWRL rule', async ({ page }) => {
   });
   await page.getByRole('button', { name: 'Use sample' }).click();
   await expect(rows.first()).toContainText('R1_AdultMember');
-  expect(question).toContain('This replaces your 1 rule(s)');
+  expect(question).toContain('This replaces your 1 rule in the list');
 });
 
 test('Help opens at the top, with its heading focused', async ({ page }) => {

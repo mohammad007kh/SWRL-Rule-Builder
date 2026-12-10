@@ -3,7 +3,11 @@ import { BUILTINS, type BuiltinGroup } from '../model/builtins';
 import type { AtomKind, PaletteItem, Vocabulary, Zone } from '../model/types';
 import { endDrag, startDrag } from './drag';
 import { COARSE, useMedia } from './media';
-import { T } from './text';
+import { code, plain } from '../i18n/code';
+import { useI18n } from '../i18n/context';
+import type { I18n } from '../i18n/i18n';
+import { builtinTip } from './AtomCard';
+import { Rich } from './Rich';
 
 interface PaletteProps {
   vocab: Vocabulary;
@@ -22,6 +26,7 @@ interface Entry {
 }
 
 interface Group {
+  readonly id: string;
   readonly title: string;
   readonly tag: string;
   readonly kind: AtomKind;
@@ -29,7 +34,8 @@ interface Group {
 }
 
 /** Classes as a tree by subClassOf (a class with several parents appears under the first). */
-function classEntries(vocab: Vocabulary): Entry[] {
+function classEntries(i: I18n, vocab: Vocabulary): Entry[] {
+  const { t } = i;
   const names = new Set(vocab.classes.map((c) => c.name));
   const children = new Map<string, string[]>();
   const roots: string[] = [];
@@ -44,7 +50,7 @@ function classEntries(vocab: Vocabulary): Entry[] {
     if (seen.has(name)) return;
     seen.add(name);
     const c = vocab.classes.find((x) => x.name === name);
-    const tip = [c?.parents.length ? `subClassOf ${c.parents.join(', ')}` : 'top class', c?.comment].filter(Boolean).join(' · ');
+    const tip = [c?.parents.length ? t.palette.subClassOf(code(c.parents.join(', '))) : t.palette.topClass, c?.comment].filter(Boolean).join(' · ');
     out.push({ item: { kind: 'class', predicate: name }, label: name, tip, depth });
     for (const ch of children.get(name) ?? []) walk(ch, depth + 1);
   };
@@ -53,92 +59,102 @@ function classEntries(vocab: Vocabulary): Entry[] {
   return out;
 }
 
-function buildGroups(vocab: Vocabulary): Group[] {
+function buildGroups(i: I18n, vocab: Vocabulary): Group[] {
+  const { t } = i;
+  const p = t.palette;
   const builtinGroups: BuiltinGroup[] = ['Comparison', 'Arithmetic', 'String', 'Date'];
+  const name = (n: string | undefined, fallback: string): string => (n ? code(n) : fallback);
   return [
-    { title: 'Classes', tag: 'C', kind: 'class', entries: classEntries(vocab) },
+    { id: 'classes', title: p.classes, tag: 'C', kind: 'class', entries: classEntries(i, vocab) },
     {
-      title: 'Object properties (OTP)',
+      id: 'object',
+      title: p.objectProps,
       tag: 'OTP',
       kind: 'object',
-      entries: vocab.objectProps.map((p) => ({
-        item: { kind: 'object', predicate: p.name },
-        label: p.name,
-        tip: `${p.domain ?? 'any'} → ${p.range ?? 'any'}${p.comment ? ` · ${p.comment}` : ''}`,
+      entries: vocab.objectProps.map((o) => ({
+        item: { kind: 'object', predicate: o.name },
+        label: o.name,
+        tip: `${code(`${name(o.domain, p.any)} → ${name(o.range, p.any)}`)}${o.comment ? ` · ${o.comment}` : ''}`,
       })),
     },
     {
-      title: 'Data properties (DTP)',
+      id: 'data',
+      title: p.dataProps,
       tag: 'DTP',
       kind: 'data',
-      entries: vocab.dataProps.map((p) => ({
-        item: { kind: 'data', predicate: p.name },
-        label: p.name,
-        tip: `${p.domain ?? 'any'} → ${p.range ?? 'any value'}${p.rangeGuessed ? ' (guessed from the data)' : ''}`,
+      entries: vocab.dataProps.map((d) => ({
+        item: { kind: 'data', predicate: d.name },
+        label: d.name,
+        tip: `${name(d.domain, p.any)} → ${name(d.range, p.anyValue)}${d.rangeGuessed ? ` ${p.guessed}` : ''}`,
       })),
     },
     ...builtinGroups.map((g): Group => ({
-      title: `Built-ins: ${g}`,
+      id: `builtin-${g}`,
+      title: p.builtins[g],
       tag: 'B',
       kind: 'builtin',
       entries: BUILTINS.filter((b) => b.group === g).map((b) => ({
         item: { kind: 'builtin', predicate: b.name },
         label: `swrlb:${b.name}`,
-        tip: `${b.help} Example: ${b.example}`,
+        tip: builtinTip(i, b.name) ?? '',
       })),
     })),
     {
-      title: 'Special atoms',
+      id: 'special',
+      title: p.special,
       tag: 'S',
       kind: 'same',
       entries: [
-        { item: { kind: 'same', predicate: '' }, label: 'sameAs', tip: 'Two names for the same individual.' },
-        { item: { kind: 'different', predicate: '' }, label: 'differentFrom', tip: 'Two different individuals.' },
+        { item: { kind: 'same', predicate: '' }, label: 'sameAs', tip: p.sameTip },
+        { item: { kind: 'different', predicate: '' }, label: 'differentFrom', tip: p.differentTip },
       ],
     },
   ];
 }
 
 export function Palette({ vocab, onAdd, onCollapse, tapZone }: PaletteProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const coarse = useMedia(COARSE);
   const [query, setQuery] = useState('');
-  const groups = useMemo(() => buildGroups(vocab), [vocab]);
+  const groups = useMemo(() => buildGroups(i18n, vocab), [i18n, vocab]);
   const q = query.trim().toLowerCase();
   const byClass = useMemo(() => {
     const m = new Map<string, string[]>();
     for (const i of vocab.individuals) {
-      const key = i.types[0] ?? '(no class)';
+      const key = i.types[0] ?? '';
       m.set(key, [...(m.get(key) ?? []), i.name]);
     }
     return [...m].sort(([a], [b]) => a.localeCompare(b));
   }, [vocab]);
 
   return (
-    <nav class="palette" aria-label="Palette">
+    <nav class="palette" aria-label={t.palette.title}>
       <div class="panel-head">
-        <h2>Palette</h2>
+        <h2>{t.palette.title}</h2>
         {onCollapse && (
-          <button type="button" class="collapse-btn" title="Hide this panel" aria-label="Hide the palette" aria-expanded="true" onClick={onCollapse}>
-            «
+          <button type="button" class="collapse-btn" title={t.panels.hidePanel} aria-label={t.panels.hidePalette} aria-expanded="true" onClick={onCollapse}>
+            {i18n.dir === 'rtl' ? '»' : '«'}
           </button>
         )}
       </div>
       <input
         type="search"
         class="search"
-        placeholder="Search names…"
-        aria-label="Search the palette"
+        dir="auto"
+        placeholder={t.palette.search}
+        aria-label={t.palette.searchLabel}
         value={query}
         onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
       />
-      <p class="hint">{tapZone ? T.palette.tapHint(tapZone) : 'Drag an item into IF or THEN, or click it to add it to the selected part.'}</p>
+      <p class="hint"><Rich text={tapZone ? t.palette.tapHint(tapZone === 'body' ? t.zone.if : t.zone.then) : t.palette.hint} /></p>
       {groups.map((g) => {
         const entries = g.entries.filter((e) => !q || e.label.toLowerCase().includes(q));
         if (entries.length === 0) return null;
         return (
-          <details key={g.title} open={!g.title.startsWith('Built-ins') || g.title === 'Built-ins: Comparison' || !!q}>
+          <details key={g.id} open={!g.id.startsWith('builtin-') || g.id === 'builtin-Comparison' || !!q}>
             <summary>
-              {g.title} <span class="count">{entries.length}</span>
+              <Rich text={g.title} /> <span class="count">{i18n.num(entries.length)}</span>
             </summary>
             <ul>
               {entries.map((e) => (
@@ -148,14 +164,14 @@ export function Palette({ vocab, onAdd, onCollapse, tapZone }: PaletteProps) {
                     class={`pitem kind-${e.item.kind}`}
                     style={e.depth && !q ? { paddingInlineStart: `${0.5 + e.depth}rem` } : undefined}
                     draggable={!coarse}
-                    title={e.tip}
+                    title={plain(e.tip)}
                     onDragStart={(ev) => startDrag(ev, { type: 'palette', item: e.item })}
                     onDragEnd={endDrag}
                     onClick={() => onAdd(e.item, e.label)}
                   >
                     <span class="tag" aria-hidden="true">{g.tag}</span>
                     <span class="plabel">{e.label}</span>
-                    <span class="sr-only">. {e.tip}. Click to add.</span>
+                    <span class="sr-only">. {plain(e.tip)}. {t.palette.clickToAdd}</span>
                   </button>
                 </li>
               ))}
@@ -165,15 +181,15 @@ export function Palette({ vocab, onAdd, onCollapse, tapZone }: PaletteProps) {
       })}
       <details>
         <summary>
-          Individuals <span class="count">{vocab.individuals.length}</span>
+          <Rich text={t.palette.individuals} /> <span class="count">{i18n.num(vocab.individuals.length)}</span>
         </summary>
-        <p class="hint">Use individuals inside a slot: click a slot of a card and pick one.</p>
+        <p class="hint"><Rich text={t.palette.individualsHint} /></p>
         {byClass.map(([cls, list]) => {
           const shown = list.filter((n) => !q || n.toLowerCase().includes(q));
           if (shown.length === 0) return null;
           return (
             <div key={cls} class="indgroup">
-              <div class="indclass">{cls}</div>
+              <div class="indclass">{cls ? <bdi dir="ltr">{cls}</bdi> : t.palette.noClass}</div>
               <div class="chips">
                 {shown.map((n) => (
                   <span key={n} class="chip ind">{n}</span>

@@ -3,12 +3,15 @@ import {
   addArg, duplicateAtom, findAtom, moveAtom, removeAtom, removeLastArg, setArg, shiftAtom, variablesOf,
 } from '../model/ruleOps';
 import type { Rule, Vocabulary, Zone } from '../model/types';
-import { hasErrors, type Message, statusLine } from '../model/validate';
+import { firstError, hasErrors, type Message } from '../model/validate';
 import { AtomCard, type CardActions } from './AtomCard';
 import { currentDrag, endDrag } from './drag';
 import { useFlip } from './motion';
 import type { Action } from '../state/store';
-import { T } from './text';
+import { plain } from '../i18n/code';
+import { useI18n } from '../i18n/context';
+import { messageText } from '../i18n/i18n';
+import { Rich } from './Rich';
 
 interface RuleEditorProps {
   rule: Rule;
@@ -35,6 +38,8 @@ function dropIndex(list: HTMLElement, clientY: number): number {
 }
 
 export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHover, compact, onAddFromPalette, dispatch }: RuleEditorProps) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const zonesRef = useFlip<HTMLDivElement>(rule);
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ zone: Zone; index: number } | null>(null);
@@ -75,28 +80,25 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
     return (
       <section
         class={`zone ${zone} ${active ? 'active' : ''}`}
-        aria-label={`${title} zone${active ? ', selected' : ''}`}
+        aria-label={t.zone.label(title, active)}
         onClick={(e) => {
           if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('zone-head')) dispatch({ type: 'setZone', zone });
         }}
       >
         <header class="zone-head">
-          <button type="button" class="zone-title" aria-pressed={active} onClick={() => dispatch({ type: 'setZone', zone })} title="Palette clicks add here">
+          <button type="button" class="zone-title" aria-pressed={active} onClick={() => dispatch({ type: 'setZone', zone })} title={plain(t.zone.titleHint)}>
             {title}
           </button>
           {zone === 'body' ? (
-            <span
-              class="all-at-once"
-              title="SWRL checks all IF conditions together. The numbers and the ↑ ↓ buttons only change how the rule is written, never what it means."
-            >
-              ✓ all checked at once · order does not matter
+            <span class="all-at-once" title={plain(t.zone.allAtOnceTitle)}>
+              {t.zone.allAtOnce}
             </span>
           ) : (
-            <span class="muted">{help}</span>
+            <span class="muted"><Rich text={help} /></span>
           )}
           {onAddFromPalette && (
-            <button type="button" class="zone-add" aria-label={T.zone.addLabel(zone)} onClick={() => onAddFromPalette(zone)}>
-              {T.zone.add}
+            <button type="button" class="zone-add" aria-label={t.zone.addLabel(zone === 'body' ? t.zone.if : t.zone.then)} onClick={() => onAddFromPalette(zone)}>
+              {t.zone.add}
             </button>
           )}
         </header>
@@ -129,11 +131,11 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
               compact={compact}
               actions={actions}
             />,
-            i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">AND</li> : null,
+            i < list.length - 1 ? <li key={`and${i}`} class="and" aria-hidden="true">{t.zone.and}</li> : null,
           ])}
           {dropAt?.zone === zone && dropAt.index === list.length && <li class="drop-mark" aria-hidden="true" />}
           {list.length === 0 && (
-            <li class="empty-zone">{onAddFromPalette ? T.zone.empty : `Drop atoms here${active ? ', or click items in the palette' : ''}.`}</li>
+            <li class="empty-zone"><Rich text={onAddFromPalette ? t.zone.empty : active ? t.zone.dropHereActive : t.zone.dropHere} /></li>
           )}
         </ol>
       </section>
@@ -141,12 +143,14 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
   };
 
   const valid = !hasErrors(messages);
+  const error = firstError(messages);
   return (
     <div class="editor">
       <div class="meta">
         <label>
-          Name
+          {t.editor.name}
           <input
+            dir="ltr"
             value={rule.name}
             required
             aria-required="true"
@@ -154,21 +158,24 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
           />
         </label>
         <label class="grow">
-          Comment
-          <input value={rule.comment} placeholder="What does the rule say, in one sentence?" onInput={(e) => update({ ...rule, comment: (e.target as HTMLInputElement).value })} />
+          {t.editor.comment}
+          <input dir="auto" value={rule.comment} placeholder={t.editor.commentPlaceholder} onInput={(e) => update({ ...rule, comment: (e.target as HTMLInputElement).value })} />
         </label>
         <label class="check">
-          <input type="checkbox" checked={rule.enabled} onChange={() => update({ ...rule, enabled: !rule.enabled })} /> Enabled
+          <input type="checkbox" checked={rule.enabled} onChange={() => update({ ...rule, enabled: !rule.enabled })} /> {t.editor.enabled}
         </label>
       </div>
       <div class="zones" ref={zonesRef}>
-        {zoneView('body', 'IF (body)', 'all must be true · their order does not matter')}
-        <div class="arrow" aria-hidden="true">→</div>
-        {zoneView('head', 'THEN (head)', 'what the rule adds')}
+        {zoneView('body', t.zone.ifTitle, '')}
+        <div class="arrow" aria-hidden="true">
+          <span class="arrow-side">{i18n.dir === 'rtl' ? '←' : '→'}</span>
+          <span class="arrow-down">↓</span>
+        </div>
+        {zoneView('head', t.zone.thenTitle, t.zone.thenHelp)}
       </div>
       <p class={`status ${valid ? 'ok' : 'bad'}`} role="status" aria-live="polite">
         {valid ? '✓ ' : '✕ '}
-        {statusLine(messages)}
+        <Rich text={error ? messageText(i18n, error).text : t.editor.valid} />
       </p>
     </div>
   );
