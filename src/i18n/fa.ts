@@ -126,7 +126,7 @@ export const fa = {
     slotEmpty: 'خالی، یک مقدار انتخاب کنید',
     kinds: {
       class: 'اتم کلاس (Class atom)',
-      object: 'اتم ویژگی شیء (Object property atom، OTP)',
+      object: 'اتم ویژگی شیء (Object property atom, OTP)',
       data: 'اتم ویژگی داده‌ای (Data property atom، DTP)',
       builtin: 'اتم تابع داخلی (Built-in atom)',
       same: 'اتم sameAs',

@@ -21,11 +21,27 @@ function marks(text: string, prefix: string): ComponentChildren[] {
   });
 }
 
+/** "(Object properties, OTP)" style English glosses: kept together left-to-right, brackets included. */
+const LATIN_GLOSS = /(\([^()]*[A-Za-z][^()]*\))/;
+const RTL_CHARS = /[\u0590-\u08FF]/;
+
+/** In right-to-left text, an English gloss in brackets is isolated, or its brackets and a following count get scrambled. */
+function withGlosses(text: string, key: string) {
+  if (!RTL_CHARS.test(text)) return marks(text, key);
+  return text.split(LATIN_GLOSS).map((part, j) =>
+    LATIN_GLOSS.test(part) && !RTL_CHARS.test(part) ? (
+      <bdi key={`${key}-${j}`} dir="ltr">{part}</bdi>
+    ) : (
+      marks(part, `${key}-${j}`)
+    ),
+  );
+}
+
 export function Rich({ text }: { text: string }) {
   return (
     <>
       {splitIsolates(text).map((s, i) =>
-        s.code ? <bdi key={i} dir="ltr">{s.text}</bdi> : marks(s.text, String(i)),
+        s.code ? <bdi key={i} dir="ltr">{s.text}</bdi> : withGlosses(s.text, String(i)),
       )}
     </>
   );
