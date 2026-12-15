@@ -3,6 +3,7 @@ import { findBuiltin } from '../model/builtins';
 import type { Arg, Atom, Datatype, Vocabulary } from '../model/types';
 import { DATATYPES } from '../model/types';
 import { varHue } from './drag';
+import { EDGE, fitShift, visibleArea } from './fit';
 import { matches, NARROW } from './media';
 import { code } from '../i18n/code';
 import { useI18n } from '../i18n/context';
@@ -64,7 +65,7 @@ function defaultDatatype(atom: Atom, vocab: Vocabulary): Datatype {
 const VAR_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: SlotPickerProps) {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const current = atom.args[index];
   const takesInd = slotTakesIndividual(atom, index);
@@ -81,13 +82,15 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
     return vocab.individuals.filter((i) => i.types.some((t) => ok.has(t))).map((i) => i.name);
   }, [takesInd, showAll, cls, vocab]);
 
-  // Wider screens: a popover under the slot. If it would leave the screen, align it to the other edge.
-  const [flip, setFlip] = useState(false);
+  // Wider screens: a popover under the slot. It must stay inside the area that can show it: the window AND
+  // every scrolling column around it (a column cuts off whatever sticks out). Slide it sideways to fit.
+  const [shift, setShift] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || matches(NARROW)) return;
+    const area = visibleArea(el);
     const r = el.getBoundingClientRect();
-    setFlip(r.right > window.innerWidth - 4 || r.left < 4);
+    setShift(fitShift(r.left, r.right, area.left + EDGE, area.right - EDGE, dir === 'rtl'));
   }, []);
 
   const closeRef = useRef(onClose);
@@ -111,8 +114,9 @@ export function SlotPicker({ atom, index, vocab, variables, onPick, onClose }: S
     <>
     <div class="picker-backdrop" aria-hidden="true" />
     <div
-      class={`picker ${flip ? 'flip' : ''}`}
+      class="picker"
       ref={ref}
+      style={shift ? { transform: `translateX(${shift}px)` } : undefined}
       tabIndex={-1}
       role="dialog"
       aria-label={t.picker.label(index + 1)}

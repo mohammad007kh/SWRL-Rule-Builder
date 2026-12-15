@@ -172,6 +172,23 @@ test('motion timings are real values, so transitions and fades actually run', as
   expect(motion.card).not.toMatch(/^0s(, 0s)*$/);
 });
 
+test('the slot picker of a THEN card stays inside the editor column', async ({ page }) => {
+  for (const [lang, width] of [['en', 1100], ['en', 1280], ['en', 1440], ['fa', 1100], ['fa', 1440]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    if (lang === 'fa') await page.goto('/?lang=fa');
+    await page.waitForSelector('.zone.head li.card');
+    await page.locator('.zone.head li.card').first().locator('.slot').first().click();
+    const picker = page.getByRole('dialog');
+    await expect(picker).toBeVisible();
+    const box = await picker.boundingBox();
+    const col = await page.locator('.col-center').boundingBox();
+    expect(box && col, `${lang} at width ${width}`).toBeTruthy();
+    expect(box!.x + box!.width, `right edge, ${lang} at width ${width}`).toBeLessThanOrEqual(col!.x + col!.width);
+    expect(box!.x, `left edge, ${lang} at width ${width}`).toBeGreaterThanOrEqual(col!.x);
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('shows that rules are saved in this browser', async ({ page }) => {
   await expect(page.locator('.save-state')).toHaveText('✓ Saved in this browser');
 });
