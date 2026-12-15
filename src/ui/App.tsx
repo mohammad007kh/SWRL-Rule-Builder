@@ -71,14 +71,22 @@ export function App() {
   const [midPalette, setMidPalette] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
+  // The panel the student just reopened slides in; nothing animates on page load.
+  const [entering, setEntering] = useState<'palette' | 'output' | null>(null);
+  // Only the panel's own slide-in ends it; animations inside the panel bubble up here too.
+  const endEnter = (e: AnimationEvent): void => {
+    if (e.animationName === 'panelIn') setEntering(null);
+  };
   const hidePalette = wide && (mid ? !midPalette : collapsed.palette);
   const hideOutput = wide && collapsed.output;
   const toggle = (side: 'palette' | 'output'): void => {
     if (side === 'palette' && mid) {
+      if (!midPalette) setEntering('palette');
       setMidPalette(!midPalette);
       return;
     }
     const next = { ...collapsed, [side]: !collapsed[side] };
+    if (collapsed[side]) setEntering(side);
     setCollapsed(next);
     try {
       localStorage.setItem('swrl-rule-builder:panels', JSON.stringify(next));
@@ -180,7 +188,7 @@ export function App() {
         ))}
       </nav>
       <main class={`layout ${hidePalette ? 'no-palette' : ''} ${hideOutput ? 'no-output' : ''}`}>
-        <div class="col col-palette">
+        <div class={`col col-palette ${entering === 'palette' ? 'enter' : ''}`} onAnimationEnd={endEnter}>
           {hidePalette ? (
             <button type="button" class="rail" aria-label={t.panels.showPalette} aria-expanded="false" title={t.panels.showPalette} onClick={() => toggle('palette')}>
               <span aria-hidden="true">{rtl ? '«' : '»'}</span>
@@ -200,7 +208,7 @@ export function App() {
             <p class="muted pad"><Rich text={t.app.noRule} /></p>
           )}
         </div>
-        <div class="col col-output">
+        <div class={`col col-output ${entering === 'output' ? 'enter' : ''}`} onAnimationEnd={endEnter}>
           {hideOutput ? (
             <button type="button" class="rail" aria-label={t.panels.showOutput} aria-expanded="false" title={t.panels.showOutputTitle} onClick={() => toggle('output')}>
               <span aria-hidden="true">{rtl ? '»' : '«'}</span>

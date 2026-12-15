@@ -7,9 +7,21 @@ export type DragPayload =
   | { readonly type: 'atom'; readonly atomId: string };
 
 let current: DragPayload | null = null;
+let source: Element | null = null;
+
+/** Visual state while dragging: zones show they take drops, the moved card fades to a ghost. */
+function setDragLook(on: boolean): void {
+  document.documentElement.classList.toggle('is-dragging', on);
+  source?.classList.toggle('dragging', on);
+}
 
 export function startDrag(e: DragEvent, payload: DragPayload): void {
   current = payload;
+  source = payload.type === 'atom' ? (e.currentTarget as Element | null) : null;
+  // Next frame: the browser has already taken its picture of the dragged element, so the ghost look is not in it.
+  requestAnimationFrame(() => {
+    if (current === payload) setDragLook(true);
+  });
   if (e.dataTransfer) {
     e.dataTransfer.effectAllowed = payload.type === 'palette' ? 'copy' : 'move';
     // Some browsers need data to start a drag.
@@ -22,7 +34,9 @@ export function currentDrag(): DragPayload | null {
 }
 
 export function endDrag(): void {
+  setDragLook(false);
   current = null;
+  source = null;
 }
 
 /** A stable colour for a variable name. The name is always shown too. */

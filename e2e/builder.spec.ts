@@ -159,6 +159,19 @@ test('the word lines and the legend can be closed, and the choice is remembered'
   await expect(page.locator('details.legend-box')).toHaveJSProperty('open', false);
 });
 
+test('motion timings are real values, so transitions and fades actually run', async ({ page }) => {
+  const motion = await page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const card = document.querySelector('.card');
+    return {
+      tokens: ['--dur-fast', '--dur-med', '--dur-slow', '--ease-out', '--ease-in'].map((n) => root.getPropertyValue(n).trim()),
+      card: card ? getComputedStyle(card).transitionDuration : '',
+    };
+  });
+  for (const v of motion.tokens) expect(v).not.toBe('');
+  expect(motion.card).not.toMatch(/^0s(, 0s)*$/);
+});
+
 test('shows that rules are saved in this browser', async ({ page }) => {
   await expect(page.locator('.save-state')).toHaveText('✓ Saved in this browser');
 });

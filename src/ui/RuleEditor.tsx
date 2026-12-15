@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import {
   addArg, duplicateAtom, findAtom, moveAtom, removeAtom, removeLastArg, setArg, shiftAtom, variablesOf,
 } from '../model/ruleOps';
@@ -43,6 +43,12 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
   const zonesRef = useFlip<HTMLDivElement>(rule);
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<{ zone: Zone; index: number } | null>(null);
+  // A drag cancelled with Esc or dropped elsewhere fires no dragleave here: clear the target when any drag ends.
+  useEffect(() => {
+    const clear = (): void => setDropAt(null);
+    document.addEventListener('dragend', clear);
+    return () => document.removeEventListener('dragend', clear);
+  }, []);
   const update = (r: Rule): void => dispatch({ type: 'updateRule', rule: r });
   const variables = variablesOf(rule);
 
@@ -79,7 +85,7 @@ export function RuleEditor({ rule, vocab, messages, activeZone, hoverAtom, onHov
     const active = activeZone === zone;
     return (
       <section
-        class={`zone ${zone} ${active ? 'active' : ''}`}
+        class={`zone ${zone} ${active ? 'active' : ''} ${dropAt?.zone === zone ? 'over' : ''}`}
         aria-label={t.zone.label(title, active)}
         onClick={(e) => {
           if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('zone-head')) dispatch({ type: 'setZone', zone });

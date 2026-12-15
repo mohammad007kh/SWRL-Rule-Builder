@@ -26,6 +26,14 @@
   --var-l: 88%;
   --var-text: #1b1f24;
   --radius: 8px;
+  /* Motion: one set of timings for the whole app. Only transform and opacity move, so the page never re-lays out while animating. */
+  --dur-fast: 140ms;   /* feedback: hover, press, drop target */
+  --dur-med: 200ms;     /* things appearing */
+  --dur-slow: 280ms;   /* things travelling across the screen */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --dur-attention: 1.2s; /* one-off "here it is" highlight */
+  --dir: 1;            /* -1 in right-to-left pages, so sideways motion is mirrored */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
   color-scheme: light;
@@ -150,7 +158,6 @@ a { color: var(--accent); }
 .layout {
   flex: 1; min-height: 0;
   display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(320px, 34%);
-  transition: grid-template-columns 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .layout.no-palette { grid-template-columns: 40px minmax(0, 1fr) minmax(320px, 34%); }
 .layout.no-output { grid-template-columns: 250px minmax(0, 1fr) 40px; }
@@ -241,7 +248,15 @@ td.code { font-size: 12px; }
 .cards { list-style: none; margin: 0; padding: 0.3rem 0.6rem 0.8rem; min-height: 110px; }
 .empty-zone { color: var(--muted); padding: 1.5rem 0.5rem; text-align: center; }
 .and { text-align: center; color: var(--muted); font: 700 0.68rem var(--font); letter-spacing: 0.08em; line-height: 1; }
-.drop-mark { height: 4px; border-radius: 2px; background: var(--accent); margin: 2px 0; }
+.drop-mark { height: 4px; border-radius: 2px; background: var(--accent); margin: 2px 0; transform-origin: left; animation: markIn var(--dur-fast) var(--ease-out); }
+[dir='rtl'] .drop-mark { transform-origin: right; }
+@keyframes markIn { from { opacity: 0; transform: scaleX(0.4); } to { opacity: 1; transform: none; } }
+/* While something is dragged: every zone shows it can take it, the one under the pointer lights up,
+   and the card being moved stays in place as a faint ghost. */
+:root.is-dragging .zone { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.zone.over { border-color: var(--accent); border-style: solid; background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.card.dragging { opacity: 0.4; }
 
 .card {
   border: 1px solid var(--line); border-inline-start: 4px solid var(--line); border-radius: 6px; padding: 0.35rem 0.5rem;
@@ -385,7 +400,7 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 .rail {
   width: 100%; height: 100%; border: none; border-radius: 0; background: var(--panel); color: var(--muted);
   display: flex; flex-direction: column; align-items: center; gap: 0.8rem; padding: 0.8rem 0; cursor: pointer;
-  animation: fadeIn 200ms ease;
+  animation: fadeIn var(--dur-med) ease;
 }
 .rail:hover { color: var(--accent); background: var(--code-bg); }
 .rail-label { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 600; letter-spacing: 0.04em; }
@@ -396,13 +411,19 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes popIn { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
 @keyframes drawLine { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
-.fade-in { animation: fadeIn 220ms ease; }
-.card { transition: box-shadow 160ms ease, transform 160ms ease, outline-color 160ms ease; }
+.fade-in { animation: fadeIn var(--dur-med) ease; }
+.card { transition: box-shadow var(--dur-fast) ease, transform var(--dur-fast) ease, outline-color var(--dur-fast) ease, opacity var(--dur-fast) ease; }
+/* A panel that was just reopened slides in from its own side. The columns themselves change at once:
+   animating the grid would re-lay out the whole page on every frame. */
+[dir='rtl'] { --dir: -1; }
+@keyframes panelIn { from { opacity: 0; transform: translateX(calc(var(--panel-from) * var(--dir))); } to { opacity: 1; transform: none; } }
+.col-palette.enter > :not(.rail) { --panel-from: -16px; animation: panelIn var(--dur-med) var(--ease-out); }
+.col-output.enter > :not(.rail) { --panel-from: 16px; animation: panelIn var(--dur-med) var(--ease-out); }
 .card:hover { box-shadow: 0 3px 10px rgb(0 0 0 / 0.08); }
 .card.hl { outline: 2px solid var(--accent); outline-offset: 1px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent); }
-.zone { transition: background-color 160ms ease, border-color 160ms ease; }
-.rulelist tr { transition: background-color 160ms ease; }
-.status { animation: fadeIn 200ms ease; }
+.zone { transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease; }
+.rulelist tr { transition: background-color var(--dur-fast) ease; }
+.status { animation: fadeIn var(--dur-med) ease; }
 
 /* ---------------------------------------------------------- card numbers */
 .num { display: inline-flex; align-items: center; justify-content: center; min-width: 1.35rem; height: 1.2rem; padding: 0 0.3rem;
@@ -412,7 +433,7 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 
 /* ---------------------------------------------------------- diagram */
 .diagram { display: flex; flex-direction: column; gap: 0.5rem; }
-.dpart { border: 1px solid var(--line); border-inline-start: 5px solid var(--g-body); border-radius: var(--radius); padding: 0.55rem 0.6rem; display: grid; gap: 0.5rem; animation: fadeIn 220ms ease; }
+.dpart { border: 1px solid var(--line); border-inline-start: 5px solid var(--g-body); border-radius: var(--radius); padding: 0.55rem 0.6rem; display: grid; gap: 0.5rem; animation: fadeIn var(--dur-med) ease; }
 .dpart.then { border-inline-start-color: var(--g-head); background: color-mix(in srgb, var(--g-head-bg) 45%, transparent); }
 .dpart header { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
 .dtitle { color: var(--muted); font-size: 0.9rem; }
@@ -421,14 +442,14 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 .skey.if { background: var(--g-body); color: var(--panel); }
 .skey.then { background: var(--g-head); color: var(--panel); }
 .slines { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
-.sline { display: flex; align-items: center; gap: 0.45rem; padding: 0.1rem 0.25rem; border-radius: 4px; transition: background-color 150ms ease; animation: fadeIn 220ms ease; }
+.sline { display: flex; align-items: center; gap: 0.45rem; padding: 0.1rem 0.25rem; border-radius: 4px; transition: background-color var(--dur-fast) ease; animation: fadeIn var(--dur-med) ease; }
 .sline.hl { background: color-mix(in srgb, var(--accent) 20%, transparent); }
 .dpart.then .sline { color: var(--g-head); font-weight: 600; }
 .graph-wrap { overflow: auto; border-radius: var(--radius); background: var(--bg); }
 .graph { display: block; margin: 0 auto; max-width: 100%; height: auto; font-family: var(--mono); font-variant-ligatures: none; }
 .graph text { font-size: 12px; fill: var(--text); pointer-events: none; }
-.gnode { transition: transform 380ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.gnode .pop { animation: popIn 300ms cubic-bezier(0.2, 0.8, 0.2, 1); transform-box: fill-box; transform-origin: center; }
+.gnode { transition: transform var(--dur-slow) var(--ease-out); }
+.gnode .pop { animation: popIn var(--dur-slow) var(--ease-out); transform-box: fill-box; transform-origin: center; }
 .gnode .name, .gnode.condition text, .gnum text { text-anchor: middle; }
 .gnode .name { font-weight: 700; }
 .gnode.entity .nbox { fill: var(--panel); stroke: hsl(var(--h, 210) 55% 50%); stroke-width: 2; }
@@ -450,7 +471,7 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 .gnum.then rect { fill: var(--g-head); }
 .graph .gnum text { fill: var(--panel); font: 700 10px var(--font); }
 .gedge .hit { fill: none; stroke: transparent; stroke-width: 12; }
-.gedge .line { fill: none; stroke-width: 2; transition: stroke-width 150ms ease; }
+.gedge .line { fill: none; stroke-width: 2; transition: stroke-width var(--dur-fast) ease; }
 .gedge.if .line { stroke: var(--g-body); }
 .gedge.then .line { stroke: var(--g-head); }
 .gedge.calc .line { stroke: var(--k-builtin); stroke-dasharray: 3 3; }
@@ -474,10 +495,6 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
   .collapse-btn, .rail { display: none; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
-}
-
 /* ---------------------------------------------------------- save status */
 .save-state { margin-inline-start: auto; font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
 .save-state.saved { color: var(--ok); }
@@ -486,12 +503,12 @@ dialog.help::backdrop { background: rgb(0 0 0 / 0.45); }
 /* ---------------------------------------------------------- collapsible diagram sections */
 .dsection > summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 0.35rem; user-select: none; }
 .dsection > summary::-webkit-details-marker { display: none; }
-.dsection > summary::before { content: '▸'; display: inline-block; transition: transform 180ms ease; }
+.dsection > summary::before { content: '▸'; display: inline-block; transition: transform var(--dur-fast) ease; }
 .dsection[open] > summary::before { transform: rotate(90deg); }
 [dir='rtl'] .dsection > summary::before { content: '◂'; }
 [dir='rtl'] .dsection[open] > summary::before { transform: rotate(-90deg); }
 .dsection > summary:hover { color: var(--text); }
-.dsection[open] > :not(summary) { animation: fadeIn 200ms ease; margin-top: 0.35rem; }
+.dsection[open] > :not(summary) { animation: fadeIn var(--dur-med) ease; margin-top: 0.35rem; }
 .legend-box { border-top: 1px solid var(--line); padding-top: 0.4rem; }
 
 /* ---------------------------------------------------------- code stays left-to-right in right-to-left pages */
@@ -507,7 +524,7 @@ bdi { unicode-bidi: isolate; }
   position: absolute; top: calc(100% + 4px); inset-inline-end: 0; z-index: 30; min-width: 12rem;
   display: flex; flex-direction: column; padding: 0.3rem; background: var(--panel); color: var(--text);
   border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
-  font-family: var(--font); animation: fadeIn 140ms ease;
+  font-family: var(--font); animation: fadeIn var(--dur-fast) ease;
 }
 .menu.up { top: auto; bottom: calc(100% + 4px); }
 .menu [role^='menuitem'] { border: none; background: none; text-align: start; padding: 0.45rem 0.6rem; border-radius: 4px; display: flex; gap: 0.5rem; align-items: center; }
@@ -521,7 +538,7 @@ bdi { unicode-bidi: isolate; }
 .fade-box { position: relative; min-width: 0; }
 .fade-box::before, .fade-box::after {
   content: ''; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; z-index: 2;
-  opacity: 0; transition: opacity 160ms ease;
+  opacity: 0; transition: opacity var(--dur-fast) ease;
 }
 .fade-box::before { inset-inline-start: 0; background: linear-gradient(to right, var(--fade-bg, var(--panel)), transparent); }
 .fade-box::after { inset-inline-end: 0; background: linear-gradient(to left, var(--fade-bg, var(--panel)), transparent); }
@@ -540,14 +557,14 @@ bdi { unicode-bidi: isolate; }
   position: fixed; z-index: 40; inset-inline: 0; bottom: calc(1rem + env(safe-area-inset-bottom)); margin-inline: auto;
   width: max-content; max-width: calc(100vw - 2rem); display: flex; align-items: center; gap: 0.6rem;
   padding-block: 0.45rem; padding-inline: 0.9rem 0.5rem; border-radius: 999px;
-  background: var(--text); color: var(--bg); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); animation: fadeIn 200ms ease;
+  background: var(--text); color: var(--bg); box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); animation: fadeIn var(--dur-med) ease;
 }
 .toast button { background: transparent; color: inherit; border-color: transparent; }
 .toast .toast-undo { font-weight: 700; color: var(--bg); text-decoration: underline; }
 .card { scroll-margin-block: 1rem 6rem; }
 .card.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .card.flash { animation: flash 1.2s ease; }
+  .card.flash { animation: flash var(--dur-attention) ease; }
 }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 35%, transparent); } 100% { box-shadow: none; } }
 
@@ -607,11 +624,11 @@ bdi { unicode-bidi: isolate; }
   .panel-tabs button.on { background: var(--panel); color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
   .toast { bottom: calc(56px + 0.75rem + env(safe-area-inset-bottom)); }
 
-  .picker-backdrop { display: block; position: fixed; inset: 0; z-index: 44; background: rgb(0 0 0 / 0.4); animation: fadeIn 160ms ease; }
+  .picker-backdrop { display: block; position: fixed; inset: 0; z-index: 44; background: rgb(0 0 0 / 0.4); animation: fadeIn var(--dur-fast) ease; }
   .picker, .picker.flip {
     position: fixed; inset-inline: 0; top: auto; bottom: 0; z-index: 45; width: auto; max-width: none; max-height: 70dvh; overflow: auto;
     margin: 0; border-radius: 14px 14px 0 0; padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
-    overscroll-behavior: contain; animation: sheetUp 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    overscroll-behavior: contain; animation: sheetUp var(--dur-med) var(--ease-out);
   }
   .picker:focus { outline: none; }
   .picker .chips.scroll { max-height: 30dvh; }
@@ -660,3 +677,16 @@ bdi { unicode-bidi: isolate; }
 :lang(fa) th, :lang(ar) th, :lang(fa) .card-msgs, :lang(ar) .card-msgs, :lang(fa) .save-state, :lang(ar) .save-state,
 :lang(fa) .all-at-once, :lang(ar) .all-at-once, :lang(fa) .menu-group, :lang(ar) .menu-group { font-size: 13px; }
 :lang(fa) .and, :lang(ar) .and { line-height: 1.3; }
+
+/* ---------------------------------------------------------- reduce motion (last, so its keyframes win) */
+/* Reduce motion: nothing slides, grows or travels, but things still fade quickly so changes stay noticeable. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-slow: 1ms; --dur-med: 120ms; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes popIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes sheetUp { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes panelIn { from { opacity: 0; } to { opacity: 1; } }
+  [dir='rtl'] .drop-mark { transform-origin: right; }
+@keyframes markIn { from { opacity: 0; } to { opacity: 1; } }
+  .gnode, .dsection > summary::before { transition: none; }
+}
