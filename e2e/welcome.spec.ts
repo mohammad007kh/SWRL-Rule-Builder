@@ -36,6 +36,42 @@ test('"Let’s start" opens the same file picker as the header, and loads the fi
   await expect(welcome(page)).toHaveCount(0);
 });
 
+test('opening the picker alone does not close the welcome (as if the student cancelled)', async ({ page }) => {
+  await firstVisit(page);
+  const chooser = page.waitForEvent('filechooser');
+  await welcome(page).getByRole('button', { name: 'Let’s start: load my .owl file' }).click();
+  await chooser; // No file chosen.
+  await page.waitForTimeout(300);
+  await expect(welcome(page)).toBeVisible();
+});
+
+test('a file that cannot be read keeps the welcome open and explains why inside it', async ({ page }) => {
+  await firstVisit(page);
+  const chooser = page.waitForEvent('filechooser');
+  await welcome(page).getByRole('button', { name: 'Let’s start: load my .owl file' }).click();
+  await (await chooser).setFiles({ name: 'x.ttl', mimeType: 'text/turtle', buffer: Buffer.from('@prefix : <http://x#> .') });
+  await expect(welcome(page).getByRole('alert')).toBeVisible();
+  await expect(welcome(page)).toBeVisible();
+});
+
+test('declining to replace edited rules keeps the welcome open', async ({ page }) => {
+  await firstVisit(page);
+  // Change the sample rules (only then is there anything to lose), and come back.
+  await welcome(page).getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: '+ New' }).click();
+  await expect(page.locator('.rulelist tbody tr')).toHaveCount(4);
+  await page.waitForTimeout(800); // Let the autosave run.
+  await page.reload();
+  await expect(welcome(page)).toBeVisible();
+  page.once('dialog', (d) => void d.dismiss());
+  const owl = MINI_OWX.replace('</Ontology>', '<DLSafeRule><Body><ClassAtom><Class IRI="#Animal"/><Variable IRI="urn:swrl:var#x"/></ClassAtom></Body><Head><ClassAtom><Class IRI="#Heavy"/><Variable IRI="urn:swrl:var#x"/></ClassAtom></Head></DLSafeRule></Ontology>');
+  const chooser = page.waitForEvent('filechooser');
+  await welcome(page).getByRole('button', { name: 'Let’s start: load my .owl file' }).click();
+  await (await chooser).setFiles({ name: 'zoo.owx', mimeType: 'application/owl+xml', buffer: Buffer.from(owl) });
+  await expect(welcome(page)).toContainText('Nothing changed');
+  await expect(welcome(page)).toBeVisible();
+});
+
 test('"Train with the sample" closes the welcome and is remembered', async ({ page }) => {
   await firstVisit(page);
   await welcome(page).getByRole('button', { name: 'Train with the sample' }).click();

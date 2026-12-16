@@ -57,6 +57,11 @@ export function App() {
   // Welcome on load while the sample is in use, unless the student once chose to train with the sample.
   const [trainsWithSample, setTrainsWithSample] = usePref('welcome-sample', false);
   const [welcome, setWelcome] = useState(() => state.vocab.source !== 'file' && !trainsWithSample);
+  // The welcome closes only when a file has really loaded (the ontology changed), not when the picker opens.
+  const startVocab = useRef(state.vocab);
+  useEffect(() => {
+    if (welcome && state.vocab !== startVocab.current) setWelcome(false);
+  }, [state.vocab, welcome]);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [panel, setPanel] = useState<Panel>('editor');
   const [hoverAtom, setHoverAtom] = useState<string | null>(null);
@@ -243,6 +248,7 @@ export function App() {
       {welcome && (
         <Welcome
           onLoad={openOwlFilePicker}
+          message={notice ? { text: notice.text(i18n), kind: notice.kind } : undefined}
           onSample={() => {
             setTrainsWithSample(true);
             setWelcome(false);
