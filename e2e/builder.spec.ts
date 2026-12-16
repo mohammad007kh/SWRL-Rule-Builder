@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { freshStart } from './helpers';
 
 /** Drag a palette item to the END of a zone. */
 async function dragTo(page: Page, label: string, zone: 'body' | 'head'): Promise<void> {
@@ -19,7 +20,7 @@ async function pickValue(page: Page, slot: Locator, value: string, datatype: str
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(freshStart);
   await page.reload();
 });
 

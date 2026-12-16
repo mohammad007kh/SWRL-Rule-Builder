@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { freshStart } from './helpers';
 
 const LOCALES = [
   { lang: 'en', dir: 'ltr' },
@@ -9,7 +10,7 @@ const LOCALES = [
 
 async function open(page: Page, lang: string): Promise<void> {
   await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(freshStart);
   await page.goto(`/?lang=${lang}`);
 }
 
@@ -64,7 +65,7 @@ for (const { lang, dir } of LOCALES) {
 
 test('the language choice is saved and survives a reload', async ({ page }) => {
   await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(freshStart);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.getByRole('combobox', { name: 'Language' }).selectOption('fa');
@@ -79,7 +80,7 @@ test('the language choice is saved and survives a reload', async ({ page }) => {
 test('the phone menu switches the language', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate(freshStart);
   await page.reload();
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitemradio', { name: 'Türkçe' }).click();

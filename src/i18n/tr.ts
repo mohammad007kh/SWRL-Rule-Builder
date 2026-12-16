@@ -59,6 +59,14 @@ export const tr = {
       dark: 'Tema: koyu. Temayı değiştir',
     },
   },
+  welcome: {
+    title: 'SWRL Kural Oluşturucu’ya hoş geldiniz',
+    text: 'SWRL kurallarını **kendi ontolojinizin** parçalarına tıklayarak oluşturun, sonra Protégé’ye ya da Java’ya kopyalayın. Dosyanız bu tarayıcıda kalır: hiçbir şey yüklenmez.',
+    load: 'Başlayalım: `.owl` dosyamı yükle',
+    sample: 'Örnekle alıştırma yap',
+    hint: 'RDF/XML ya da OWL/XML olarak kaydedilmiş Protégé dosyaları çalışır. Örnek, örnek kuralları olan küçük bir kütüphane ontolojisidir. Dosyanızı daha sonra üstteki **.owl dosyası yükle** düğmesiyle de yükleyebilirsiniz (telefonda: **⋯** menüsünde).',
+    close: 'Kapat',
+  },
   notice: {
     tooBig: 'Bu dosya 20 MB’tan büyük. Daha küçük bir ontoloji kullanın.',
     nothingChanged: 'Hiçbir şey değişmedi: kurallarınız korundu.',

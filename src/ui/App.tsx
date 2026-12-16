@@ -3,7 +3,7 @@ import { exampleRules, newId } from '../model/ruleOps';
 import type { Atom, PaletteItem, Rule } from '../model/types';
 import { type Message, validateRule } from '../model/validate';
 import { clearSaved, loadState, reducer, saveState } from '../state/store';
-import { Header } from './Header';
+import { Header, openOwlFilePicker } from './Header';
 import { Help } from './Help';
 import { OutputPanel } from './OutputPanel';
 import { Palette } from './Palette';
@@ -15,6 +15,8 @@ import { code, plain } from '../i18n/code';
 import { I18nContext } from '../i18n/context';
 import { applyDocumentLang, detectLang, type I18n, type Lang, makeI18n, saveLang } from '../i18n/i18n';
 import { Rich } from './Rich';
+import { usePref } from './prefs';
+import { Welcome } from './Welcome';
 
 type Panel = 'palette' | 'editor' | 'output';
 /** Notices are rendered in the current language, so they follow a language switch. */
@@ -52,6 +54,9 @@ export function App() {
   };
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
   const [help, setHelp] = useState(false);
+  // Welcome on load while the sample is in use, unless the student once chose to train with the sample.
+  const [trainsWithSample, setTrainsWithSample] = usePref('welcome-sample', false);
+  const [welcome, setWelcome] = useState(() => state.vocab.source !== 'file' && !trainsWithSample);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [panel, setPanel] = useState<Panel>('editor');
   const [hoverAtom, setHoverAtom] = useState<string | null>(null);
@@ -234,6 +239,16 @@ export function App() {
           </button>
           <button type="button" class="mini" aria-label={t.toast.close} onClick={() => setToast(null)}>✕</button>
         </div>
+      )}
+      {welcome && (
+        <Welcome
+          onLoad={openOwlFilePicker}
+          onSample={() => {
+            setTrainsWithSample(true);
+            setWelcome(false);
+          }}
+          onClose={() => setWelcome(false)}
+        />
       )}
       {help && (
         <Help

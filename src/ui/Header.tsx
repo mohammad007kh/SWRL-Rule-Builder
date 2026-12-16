@@ -37,6 +37,11 @@ export function download(fileName: string, text: string, type = 'application/rdf
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Opens the header's own file picker, so every "load" button goes through the same checks. */
+export function openOwlFilePicker(): void {
+  document.getElementById('owl-file')?.click();
+}
+
 /** The message shown after a file is loaded. keptRules: the file has no rules and the current ones stay. */
 export function loadNotice(fileName: string, v: Vocabulary, imported: number, skipped: number, keptRules: boolean): NoticeText {
   return (i: I18n): string => {

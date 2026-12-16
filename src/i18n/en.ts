@@ -159,6 +159,14 @@ export const en = {
     themeShort: { system: '◐ System', light: '☀ Light', dark: '☾ Dark' },
     themeLabel: { system: 'Theme: system. Change theme', light: 'Theme: light. Change theme', dark: 'Theme: dark. Change theme' },
   },
+  welcome: {
+    title: 'Welcome to the SWRL Rule Builder',
+    text: 'Build SWRL rules by clicking parts of **your own ontology**, then copy them into Protégé or Java. Your file stays in this browser: nothing is uploaded.',
+    load: 'Let’s start: load my `.owl` file',
+    sample: 'Train with the sample',
+    hint: 'Protégé files saved as RDF/XML or OWL/XML work. The sample is a small library ontology with example rules. You can load your file later with **Load .owl file** at the top (on a phone: in the **⋯** menu).',
+    close: 'Close',
+  },
   notice: {
     tooBig: 'This file is larger than 20 MB. Use a smaller ontology.',
     nothingChanged: 'Nothing changed: your rules are kept.',
